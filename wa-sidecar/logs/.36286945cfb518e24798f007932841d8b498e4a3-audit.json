@@ -1,0 +1,15 @@
+{
+    "keep": {
+        "days": true,
+        "amount": 30
+    },
+    "auditLog": "C:\\laragon\\www\\cortex-pst\\project\\cortex-pst\\wa-sidecar\\logs\\.36286945cfb518e24798f007932841d8b498e4a3-audit.json",
+    "files": [
+        {
+            "date": 1784029323789,
+            "name": "C:\\laragon\\www\\cortex-pst\\project\\cortex-pst\\wa-sidecar\\logs\\error-2026-07-14.log",
+            "hash": "d519433b63185f2b780482bbb17ab872dcf35fbc48e43711603f5399237508ed"
+        }
+    ],
+    "hashType": "sha256"
+}

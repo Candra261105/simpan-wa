@@ -1,0 +1,51 @@
+{
+    "name": "cortex-pst-wa-sidecar",
+    "version": "3.1.0",
+    "description": "WhatsApp Sidecar untuk Cortex PST BPS Babel — berbasis whatsapp-web.js",
+    "main": "server.js",
+    "type": "commonjs",
+    "scripts": {
+        "prestart": "taskkill /F /IM chrome.exe /FI \"WINDOWTITLE eq Cortex PST*\" /T 2>nul || exit 0",
+        "start": "node server.js",
+        "stop": "node scripts/stop-sidecar.js",
+        "restart": "node scripts/stop-sidecar.js && node server.js",
+        "setup:chrome": "node scripts/setup-chrome.js",
+        "prune:sessions": "node scripts/prune-db-sessions.js",
+        "postinstall": "node scripts/setup-chrome.js",
+        "dev": "nodemon server.js",
+        "pm2:start": "pm2 start ecosystem.config.js",
+        "pm2:stop": "pm2 stop cortex-wa-sidecar",
+        "pm2:restart": "pm2 restart cortex-wa-sidecar",
+        "pm2:reload": "pm2 reload cortex-wa-sidecar",
+        "pm2:logs": "pm2 logs cortex-wa-sidecar",
+        "pm2:status": "pm2 status"
+    },
+    "dependencies": {
+        "axios": "^1.6.8",
+        "cors": "^2.8.5",
+        "dotenv": "^16.4.5",
+        "express": "^4.18.3",
+        "express-rate-limit": "^7.2.0",
+        "form-data": "^4.0.0",
+        "google-tts-api": "^2.0.2",
+        "helmet": "^7.1.0",
+        "morgan": "^1.10.0",
+        "multer": "^1.4.5-lts.1",
+        "mysql2": "^3.22.5",
+        "pepesan": "^3.4.11",
+        "puppeteer": "^24.38.0",
+        "puppeteer-extra": "^3.3.6",
+        "puppeteer-extra-plugin-stealth": "^2.11.2",
+        "qrcode": "^1.5.3",
+        "uuid": "^14.0.0",
+        "whatsapp-web.js": "^1.23.0",
+        "winston": "^3.12.0",
+        "winston-daily-rotate-file": "^5.0.0"
+    },
+    "devDependencies": {
+        "nodemon": "^3.1.0"
+    },
+    "engines": {
+        "node": ">=18.0.0"
+    }
+}

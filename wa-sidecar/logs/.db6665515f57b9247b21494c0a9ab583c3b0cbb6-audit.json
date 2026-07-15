@@ -1,0 +1,60 @@
+{
+    "keep": {
+        "days": true,
+        "amount": 30
+    },
+    "auditLog": "logs\\.db6665515f57b9247b21494c0a9ab583c3b0cbb6-audit.json",
+    "files": [
+        {
+            "date": 1781501514453,
+            "name": "logs\\error-2026-06-15.log",
+            "hash": "78cfd2e824c8cfee65edbf5a69e58ed689ad2a9fc43682b7d567b2e124bbaf2c"
+        },
+        {
+            "date": 1781592378834,
+            "name": "logs\\error-2026-06-16.log",
+            "hash": "bef41622525e10b8f718ab454b8940a71a834ec5a701000f8853ff4d86f42f32"
+        },
+        {
+            "date": 1781657365348,
+            "name": "logs\\error-2026-06-17.log",
+            "hash": "949566b87d114060ff604e9481682d25356e3ac541c658b3dac96d26d8a054fd"
+        },
+        {
+            "date": 1781745073282,
+            "name": "logs\\error-2026-06-18.log",
+            "hash": "85b130f571bdfeefebfd433934d2e1bef0d89194020bb4d81acd071cc9854443"
+        },
+        {
+            "date": 1781832446699,
+            "name": "logs\\error-2026-06-19.log",
+            "hash": "e6246c66c382e0eb7add79fa39458f22ba07bac1b39ffd32dc14fe0ac705df47"
+        },
+        {
+            "date": 1781922363315,
+            "name": "logs\\error-2026-06-20.log",
+            "hash": "d66b3e4ce4cc08030f7d43d0dce17db6b2bd83c024300b1a1c93085c227406c2"
+        },
+        {
+            "date": 1782010146066,
+            "name": "logs\\error-2026-06-21.log",
+            "hash": "5bc5d74cd408ee8433b0ee5326b49cc713f4563ceecb257b6acd8addce7452ef"
+        },
+        {
+            "date": 1782100193204,
+            "name": "logs\\error-2026-06-22.log",
+            "hash": "afe9190d065a72ec95d40003b36c5ac582f7ad5d837f6507af09fa23ef080897"
+        },
+        {
+            "date": 1784023816903,
+            "name": "logs\\error-2026-07-14.log",
+            "hash": "f8b7571e2c2eba511cb4bf3a0c822ff203bf5b83a9130377d3debfddde5a137c"
+        },
+        {
+            "date": 1784086358221,
+            "name": "logs\\error-2026-07-15.log",
+            "hash": "3432a7147d934b2972204005f05377aee89cdfd00f31dd7c3d385771d916d274"
+        }
+    ],
+    "hashType": "sha256"
+}

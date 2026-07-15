@@ -1,0 +1,763 @@
+/**
+ * SIMPAN-WA Design System
+ * Linear-inspired dark theme with BPS brand colors
+ * Based on design.md specifications
+ */
+
+/* ============================================================================
+   1. CSS Variables (Design Tokens)
+   ============================================================================ */
+
+:root {
+    /* Colors - Surface */
+    --canvas: #010102;              /* Page background */
+    --surface-1: #0f1011;           /* Cards, panels, inputs */
+    --surface-2: #141516;           /* Elevated surfaces */
+    --surface-3: #18191a;           /* Hover states */
+    --surface-4: #191a1b;           /* Pressed states */
+    
+    /* Colors - Borders */
+    --hairline: #23252a;            /* Default borders */
+    --hairline-strong: #34343a;     /* Emphasized borders */
+    --hairline-tertiary: #3e3e44;   /* Tertiary borders */
+    
+    /* Colors - Text */
+    --ink: #f7f8f8;                 /* Primary text */
+    --ink-muted: #d0d6e0;           /* Secondary text, labels */
+    --ink-subtle: #8a8f98;          /* Tertiary text, placeholders */
+    --ink-tertiary: #62666d;        /* Disabled text */
+    
+    /* Colors - BPS Brand Accent */
+    --primary-blue: #003087;        /* Primary actions, links */
+    --primary-blue-hover: #0040a3;  /* Hover state */
+    --primary-blue-active: #002870; /* Active/pressed state */
+    --secondary-green: #27a644;     /* Success, positive actions */
+    --secondary-orange: #ff6b35;    /* Warning, attention */
+    
+    /* Colors - Semantic */
+    --success: #27a644;
+    --warning: #ff6b35;
+    --error: #ef4444;
+    --info: #3b82f6;
+    
+    /* Typography - Font Families */
+    --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-text: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+    
+    /* Spacing */
+    --spacing-xxs: 4px;
+    --spacing-xs: 8px;
+    --spacing-sm: 12px;
+    --spacing-md: 16px;
+    --spacing-lg: 24px;
+    --spacing-xl: 32px;
+    --spacing-xxl: 48px;
+    
+    /* Border Radius */
+    --rounded-xs: 4px;
+    --rounded-sm: 6px;
+    --rounded-md: 8px;
+    --rounded-lg: 12px;
+    --rounded-xl: 16px;
+    --rounded-xxl: 24px;
+    --rounded-full: 9999px;
+    
+    /* Shadows */
+    --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+    --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+    --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.4);
+    --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+    
+    /* Transitions */
+    --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-base: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-slow: 350ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ============================================================================
+   2. Typography Classes
+   ============================================================================ */
+
+.display-xl {
+    font-family: var(--font-display);
+    font-size: 80px;
+    font-weight: 600;
+    line-height: 1.05;
+    letter-spacing: -0.0375em; /* -3.0px */
+    color: var(--ink);
+}
+
+.display-lg {
+    font-family: var(--font-display);
+    font-size: 56px;
+    font-weight: 600;
+    line-height: 1.10;
+    letter-spacing: -0.032em; /* -1.8px */
+    color: var(--ink);
+}
+
+.display-md {
+    font-family: var(--font-display);
+    font-size: 40px;
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.025em; /* -1.0px */
+    color: var(--ink);
+}
+
+.headline {
+    font-family: var(--font-display);
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1.20;
+    letter-spacing: -0.021em; /* -0.6px */
+    color: var(--ink);
+}
+
+.card-title {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 500;
+    line-height: 1.25;
+    letter-spacing: -0.018em; /* -0.4px */
+    color: var(--ink);
+}
+
+.subhead {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 400;
+    line-height: 1.40;
+    letter-spacing: -0.01em; /* -0.2px */
+    color: var(--ink);
+}
+
+.body-lg {
+    font-family: var(--font-text);
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 1.50;
+    letter-spacing: -0.0055em; /* -0.1px */
+    color: var(--ink);
+}
+
+.body {
+    font-family: var(--font-text);
+    font-size: 16px;
+    font-weight: 400;
+    line-height: 1.50;
+    letter-spacing: -0.003em; /* -0.05px */
+    color: var(--ink);
+}
+
+.body-sm {
+    font-family: var(--font-text);
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.50;
+    letter-spacing: 0;
+    color: var(--ink);
+}
+
+.caption {
+    font-family: var(--font-text);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.40;
+    letter-spacing: 0;
+    color: var(--ink-muted);
+}
+
+.label {
+    font-family: var(--font-text);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.30;
+    letter-spacing: 0;
+    color: var(--ink-muted);
+}
+
+.mono {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.50;
+    letter-spacing: 0;
+}
+
+/* ============================================================================
+   3. Component Base Styles
+   ============================================================================ */
+
+/* --------------------------------------------------------------------------
+   Buttons
+   -------------------------------------------------------------------------- */
+
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-xs);
+    padding: var(--spacing-xs) var(--spacing-md);
+    font-family: var(--font-text);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.20;
+    border-radius: var(--rounded-md);
+    border: none;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    white-space: nowrap;
+}
+
+.btn-primary {
+    background-color: var(--primary-blue);
+    color: #ffffff;
+}
+
+.btn-primary:hover:not(:disabled) {
+    background-color: var(--primary-blue-hover);
+    transform: translateY(-1px);
+}
+
+.btn-primary:active:not(:disabled) {
+    background-color: var(--primary-blue-active);
+    transform: translateY(0);
+}
+
+.btn-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.btn-secondary {
+    background-color: var(--surface-1);
+    color: var(--ink);
+    border: 1px solid var(--hairline);
+}
+
+.btn-secondary:hover:not(:disabled) {
+    background-color: var(--surface-2);
+    border-color: var(--hairline-strong);
+}
+
+.btn-secondary:active:not(:disabled) {
+    background-color: var(--surface-3);
+}
+
+.btn-tertiary {
+    background-color: transparent;
+    color: var(--ink);
+}
+
+.btn-tertiary:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.btn-success {
+    background-color: var(--success);
+    color: #ffffff;
+}
+
+.btn-success:hover:not(:disabled) {
+    background-color: #22963e;
+    transform: translateY(-1px);
+}
+
+.btn-warning {
+    background-color: var(--warning);
+    color: #ffffff;
+}
+
+.btn-warning:hover:not(:disabled) {
+    background-color: #ff8052;
+    transform: translateY(-1px);
+}
+
+.btn-error {
+    background-color: var(--error);
+    color: #ffffff;
+}
+
+.btn-error:hover:not(:disabled) {
+    background-color: #dc2626;
+    transform: translateY(-1px);
+}
+
+/* Button Sizes */
+.btn-sm {
+    padding: 6px 12px;
+    font-size: 13px;
+}
+
+.btn-lg {
+    padding: 12px 24px;
+    font-size: 16px;
+}
+
+/* --------------------------------------------------------------------------
+   Cards
+   -------------------------------------------------------------------------- */
+
+.card {
+    background-color: var(--surface-1);
+    border: 1px solid var(--hairline);
+    border-radius: var(--rounded-lg);
+    padding: var(--spacing-lg);
+    transition: all var(--transition-fast);
+}
+
+.card:hover {
+    border-color: var(--hairline-strong);
+}
+
+.card-header {
+    margin-bottom: var(--spacing-md);
+}
+
+.card-body {
+    color: var(--ink);
+}
+
+.card-footer {
+    margin-top: var(--spacing-md);
+    padding-top: var(--spacing-md);
+    border-top: 1px solid var(--hairline);
+}
+
+/* Card Variants */
+.card-elevated {
+    background-color: var(--surface-2);
+    box-shadow: var(--shadow-md);
+}
+
+.card-interactive {
+    cursor: pointer;
+}
+
+.card-interactive:hover {
+    background-color: var(--surface-2);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-2px);
+}
+
+/* --------------------------------------------------------------------------
+   Form Inputs
+   -------------------------------------------------------------------------- */
+
+.form-input,
+.form-select,
+.form-textarea {
+    width: 100%;
+    background-color: var(--surface-1);
+    border: 1px solid var(--hairline);
+    border-radius: var(--rounded-md);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    font-family: var(--font-text);
+    font-size: 16px;
+    color: var(--ink);
+    transition: all var(--transition-fast);
+}
+
+.form-input::placeholder,
+.form-textarea::placeholder {
+    color: var(--ink-subtle);
+}
+
+.form-input:focus,
+.form-select:focus,
+.form-textarea:focus {
+    outline: none;
+    border: 2px solid var(--primary-blue);
+    padding: 7px 11px; /* Adjust for 2px border */
+    box-shadow: 0 0 0 3px rgba(0, 48, 135, 0.1);
+}
+
+.form-input:disabled,
+.form-select:disabled,
+.form-textarea:disabled {
+    background-color: var(--surface-2);
+    color: var(--ink-tertiary);
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.form-label {
+    display: block;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink-muted);
+    margin-bottom: var(--spacing-xs);
+}
+
+.form-hint {
+    font-size: 12px;
+    color: var(--ink-subtle);
+    margin-top: var(--spacing-xs);
+}
+
+.form-error {
+    font-size: 12px;
+    color: var(--error);
+    margin-top: var(--spacing-xs);
+}
+
+.form-input.error,
+.form-select.error,
+.form-textarea.error {
+    border-color: var(--error);
+}
+
+.form-input.error:focus,
+.form-select.error:focus,
+.form-textarea.error:focus {
+    border-color: var(--error);
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1);
+}
+
+/* --------------------------------------------------------------------------
+   Tables
+   -------------------------------------------------------------------------- */
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    background-color: var(--surface-1);
+    border-radius: var(--rounded-lg);
+    overflow: hidden;
+}
+
+.data-table thead {
+    background-color: var(--surface-2);
+}
+
+.data-table th {
+    padding: var(--spacing-sm) var(--spacing-md);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    text-align: left;
+    border-bottom: 1px solid var(--hairline);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.data-table td {
+    padding: var(--spacing-sm) var(--spacing-md);
+    font-size: 14px;
+    color: var(--ink);
+    border-bottom: 1px solid var(--hairline);
+}
+
+.data-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.data-table tbody tr:hover {
+    background-color: var(--surface-2);
+}
+
+.data-table tbody tr.selected {
+    background-color: rgba(0, 48, 135, 0.1);
+}
+
+/* --------------------------------------------------------------------------
+   Badges
+   -------------------------------------------------------------------------- */
+
+.badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    font-size: 12px;
+    font-weight: 500;
+    border-radius: var(--rounded-full);
+    white-space: nowrap;
+}
+
+.badge-primary {
+    background-color: rgba(0, 48, 135, 0.2);
+    color: #6b9eff;
+}
+
+.badge-success {
+    background-color: rgba(39, 166, 68, 0.2);
+    color: #4ade80;
+}
+
+.badge-warning {
+    background-color: rgba(255, 107, 53, 0.2);
+    color: #fb923c;
+}
+
+.badge-error {
+    background-color: rgba(239, 68, 68, 0.2);
+    color: #f87171;
+}
+
+.badge-neutral {
+    background-color: var(--surface-2);
+    color: var(--ink-muted);
+}
+
+/* --------------------------------------------------------------------------
+   Alerts/Notifications
+   -------------------------------------------------------------------------- */
+
+.alert {
+    padding: var(--spacing-md);
+    border-radius: var(--rounded-md);
+    border-left: 4px solid;
+}
+
+.alert-success {
+    background-color: rgba(39, 166, 68, 0.1);
+    border-color: var(--success);
+    color: #4ade80;
+}
+
+.alert-warning {
+    background-color: rgba(255, 107, 53, 0.1);
+    border-color: var(--warning);
+    color: #fb923c;
+}
+
+.alert-error {
+    background-color: rgba(239, 68, 68, 0.1);
+    border-color: var(--error);
+    color: #f87171;
+}
+
+.alert-info {
+    background-color: rgba(59, 130, 246, 0.1);
+    border-color: var(--info);
+    color: #60a5fa;
+}
+
+/* --------------------------------------------------------------------------
+   Modals
+   -------------------------------------------------------------------------- */
+
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background-color: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(4px);
+    z-index: 1000;
+}
+
+.modal-container {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1001;
+    padding: var(--spacing-lg);
+}
+
+.modal {
+    background-color: var(--surface-1);
+    border: 1px solid var(--hairline);
+    border-radius: var(--rounded-xl);
+    max-width: 600px;
+    width: 100%;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: var(--shadow-xl);
+}
+
+.modal-header {
+    padding: var(--spacing-lg);
+    border-bottom: 1px solid var(--hairline);
+}
+
+.modal-body {
+    padding: var(--spacing-lg);
+}
+
+.modal-footer {
+    padding: var(--spacing-lg);
+    border-top: 1px solid var(--hairline);
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--spacing-sm);
+}
+
+/* ============================================================================
+   4. Utility Classes
+   ============================================================================ */
+
+/* Spacing Utilities */
+.mt-xs { margin-top: var(--spacing-xs); }
+.mt-sm { margin-top: var(--spacing-sm); }
+.mt-md { margin-top: var(--spacing-md); }
+.mt-lg { margin-top: var(--spacing-lg); }
+.mt-xl { margin-top: var(--spacing-xl); }
+
+.mb-xs { margin-bottom: var(--spacing-xs); }
+.mb-sm { margin-bottom: var(--spacing-sm); }
+.mb-md { margin-bottom: var(--spacing-md); }
+.mb-lg { margin-bottom: var(--spacing-lg); }
+.mb-xl { margin-bottom: var(--spacing-xl); }
+
+.p-xs { padding: var(--spacing-xs); }
+.p-sm { padding: var(--spacing-sm); }
+.p-md { padding: var(--spacing-md); }
+.p-lg { padding: var(--spacing-lg); }
+.p-xl { padding: var(--spacing-xl); }
+
+/* Text Utilities */
+.text-muted { color: var(--ink-muted); }
+.text-subtle { color: var(--ink-subtle); }
+.text-tertiary { color: var(--ink-tertiary); }
+.text-primary { color: var(--primary-blue); }
+.text-success { color: var(--success); }
+.text-warning { color: var(--warning); }
+.text-error { color: var(--error); }
+
+/* Border Radius Utilities */
+.rounded-xs { border-radius: var(--rounded-xs); }
+.rounded-sm { border-radius: var(--rounded-sm); }
+.rounded-md { border-radius: var(--rounded-md); }
+.rounded-lg { border-radius: var(--rounded-lg); }
+.rounded-xl { border-radius: var(--rounded-xl); }
+.rounded-full { border-radius: var(--rounded-full); }
+
+/* Shadow Utilities */
+.shadow-sm { box-shadow: var(--shadow-sm); }
+.shadow-md { box-shadow: var(--shadow-md); }
+.shadow-lg { box-shadow: var(--shadow-lg); }
+.shadow-xl { box-shadow: var(--shadow-xl); }
+
+/* Display Utilities */
+.flex { display: flex; }
+.inline-flex { display: inline-flex; }
+.grid { display: grid; }
+.hidden { display: none; }
+
+/* Flexbox Utilities */
+.items-center { align-items: center; }
+.items-start { align-items: flex-start; }
+.items-end { align-items: flex-end; }
+.justify-center { justify-content: center; }
+.justify-between { justify-content: space-between; }
+.justify-end { justify-content: flex-end; }
+.gap-xs { gap: var(--spacing-xs); }
+.gap-sm { gap: var(--spacing-sm); }
+.gap-md { gap: var(--spacing-md); }
+.gap-lg { gap: var(--spacing-lg); }
+
+/* ============================================================================
+   5. Global Base Styles
+   ============================================================================ */
+
+body {
+    font-family: var(--font-text);
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--ink);
+    background-color: var(--canvas);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+a {
+    color: var(--primary-blue);
+    text-decoration: none;
+    transition: color var(--transition-fast);
+}
+
+a:hover {
+    color: var(--primary-blue-hover);
+}
+
+code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    padding: 2px 6px;
+    background-color: var(--surface-2);
+    border-radius: var(--rounded-sm);
+    color: var(--ink-muted);
+}
+
+pre {
+    font-family: var(--font-mono);
+    padding: var(--spacing-md);
+    background-color: var(--surface-2);
+    border: 1px solid var(--hairline);
+    border-radius: var(--rounded-md);
+    overflow-x: auto;
+}
+
+pre code {
+    padding: 0;
+    background: none;
+}
+
+hr {
+    border: none;
+    border-top: 1px solid var(--hairline);
+    margin: var(--spacing-lg) 0;
+}
+
+/* ============================================================================
+   6. Responsive Design
+   ============================================================================ */
+
+@media (max-width: 768px) {
+    .display-xl { font-size: 48px; }
+    .display-lg { font-size: 36px; }
+    .display-md { font-size: 28px; }
+    .headline { font-size: 24px; }
+    
+    .card { padding: var(--spacing-md); }
+    
+    .modal {
+        max-width: 100%;
+        margin: var(--spacing-sm);
+    }
+    
+    .data-table {
+        font-size: 13px;
+    }
+    
+    .data-table th,
+    .data-table td {
+        padding: var(--spacing-xs) var(--spacing-sm);
+    }
+}
+
+/* ============================================================================
+   7. Dark Theme Specific Adjustments
+   ============================================================================ */
+
+/* Ensure proper contrast for accessibility */
+::selection {
+    background-color: var(--primary-blue);
+    color: #ffffff;
+}
+
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background-color: var(--surface-1);
+}
+
+::-webkit-scrollbar-thumb {
+    background-color: var(--surface-3);
+    border-radius: var(--rounded-full);
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background-color: var(--hairline-strong);
+}

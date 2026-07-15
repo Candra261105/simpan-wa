@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="id" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>Login — Cortex PST</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+</head>
+<body class="h-full flex items-center justify-center"
+      style="background: linear-gradient(135deg, #001240 0%, #003087 50%, #004db3 100%)">
+
+<div class="w-full max-w-md mx-4" x-data="{ show: false, loading: false }">
+
+    <div class="text-center mb-8">
+        <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white/15 mb-4">
+            <svg class="w-9 h-9 text-white" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/>
+                <path d="M12 0C5.373 0 0 5.373 0 12c0 2.127.558 4.122 1.532 5.859L.073 23.927l6.232-1.631A11.935 11.935 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 21.818a9.788 9.788 0 01-5.122-1.444l-.367-.217-3.8.997 1.015-3.698-.24-.38A9.818 9.818 0 012.182 12C2.182 6.58 6.58 2.182 12 2.182S21.818 6.58 21.818 12 17.42 21.818 12 21.818z"/>
+            </svg>
+        </div>
+        <h1 class="text-2xl font-bold text-white font-display">Cortex PST</h1>
+        <p class="text-white/60 text-sm mt-1">BPS Kepulauan Bangka Belitung</p>
+    </div>
+
+    <div class="bg-white rounded-2xl shadow-2xl p-8">
+        <h2 class="text-xl font-bold text-slate-800 font-display mb-6">Masuk ke Akun Anda</h2>
+
+        @if ($errors->any())
+            <div class="bg-red-50 border border-red-200 rounded-xl p-4 mb-5 flex gap-3">
+                <svg class="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+                </svg>
+                <div>
+                    @foreach ($errors->all() as $error)
+                        <p class="text-sm text-red-700">{{ $error }}</p>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
+        <form method="POST" action="{{ route('login.post') }}" @submit="loading = true">
+            @csrf
+
+            <div class="mb-5">
+                <label class="block text-sm font-semibold text-slate-700 mb-1.5">Username</label>
+                <input type="text"
+                       name="username"
+                       value="{{ old('username') }}"
+                       class="input @error('username') border-red-400 @enderror"
+                       placeholder="Masukkan username"
+                       autocomplete="username"
+                       required autofocus>
+            </div>
+
+            <div class="mb-6">
+                <label class="block text-sm font-semibold text-slate-700 mb-1.5">Password</label>
+                <div class="relative">
+                    <input :type="show ? 'text' : 'password'"
+                           name="password"
+                           class="input pr-12 @error('password') border-red-400 @enderror"
+                           placeholder="Masukkan password"
+                           autocomplete="current-password"
+                           required>
+                    <button type="button"
+                            @click="show = !show"
+                            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition">
+                        <svg x-show="!show" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                        </svg>
+                        <svg x-show="show" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="display:none">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 mb-6">
+                <input type="checkbox" name="remember" id="remember"
+                       class="w-4 h-4 rounded border-slate-300 text-bps-600">
+                <label for="remember" class="text-sm text-slate-600 cursor-pointer">Ingat saya</label>
+            </div>
+
+            <button type="submit"
+                    class="btn btn-primary w-full justify-center text-base py-3"
+                    :disabled="loading">
+                <span x-show="!loading">Masuk</span>
+                <span x-show="loading" class="flex items-center gap-2">
+                    <span class="spinner spinner-sm"></span> Memproses...
+                </span>
+            </button>
+        </form>
+
+        <p class="text-center text-xs text-slate-400 mt-6">
+            Cortex PST v3.0 &copy; {{ date('Y') }} BPS Babel
+        </p>
+    </div>
+</div>
+</body>
+</html>
