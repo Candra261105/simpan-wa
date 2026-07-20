@@ -224,6 +224,105 @@ async function executePepesanBot({ requestJid, replyJid, text, client, log, isVo
 }
 
 /**
+ * Retry download media dengan multiple strategies.
+ * Strategy 1: downloadMedia() dari library
+ * Strategy 2: pupPage.evaluate langsung dengan wait loop
+ * Strategy 3: getMessageById + downloadMedia
+ */
+async function retryDownloadMedia(msg, client, log) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+            let media = null;
+            let filename = null;
+
+            if (attempt === 1) {
+                // Strategy 1: downloadMedia langsung
+                media = await msg.downloadMedia();
+            } else if (attempt === 2 && client && msg._data) {
+                // Strategy 2: pake _data.directPath langsung ke WAWebDownloadManager
+                // tanpa perlu cari message di store (bypass Msg.get yg sering gagal)
+                try {
+                    const mediaData = msg._data;
+                    const result = await client.pupPage.evaluate(async (md) => {
+                        const { directPath, encFilehash, filehash, mediaKey, mediaKeyTimestamp, type, mimetype } = md;
+                        if (!directPath || !mediaKey) return null;
+
+                        const mockQpl = {
+                            addAnnotations() { return this; },
+                            addPoint() { return this; },
+                        };
+                        try {
+                            const decrypted = await window
+                                .require('WAWebDownloadManager')
+                                .downloadManager.downloadAndMaybeDecrypt({
+                                    directPath,
+                                    encFilehash,
+                                    filehash,
+                                    mediaKey,
+                                    mediaKeyTimestamp,
+                                    type,
+                                    signal: new AbortController().signal,
+                                    downloadQpl: mockQpl,
+                                });
+                            const b64 = await window.WWebJS.arrayBufferToBase64Async(decrypted);
+                            return { data: b64, mimetype: mimetype || 'audio/ogg' };
+                        } catch (dlErr) {
+                            return { error: dlErr.message };
+                        }
+                    }, {
+                        directPath: mediaData.directPath,
+                        encFilehash: mediaData.encFilehash,
+                        filehash: mediaData.filehash,
+                        mediaKey: mediaData.mediaKey,
+                        mediaKeyTimestamp: mediaData.mediaKeyTimestamp,
+                        type: mediaData.type,
+                        mimetype: mediaData.mimetype,
+                    });
+
+                    if (result?.data) {
+                        media = result;
+                    } else if (result?.error) {
+                        log.warn(`⚠️ Direct WAWebDownloadManager error: ${result.error}`);
+                    }
+                } catch (evalErr) {
+                    log.warn(`⚠️ PupPage evaluate (direct) attempt ${attempt}: ${evalErr.message}`);
+                }
+            } else if (attempt === 3 && client && msg.id?._serialized) {
+                // Strategy 3: getMessageById
+                try {
+                    const freshMsg = await client.getMessageById(msg.id._serialized);
+                    if (freshMsg) {
+                        media = await freshMsg.downloadMedia();
+                    }
+                } catch (fetchErr) {
+                    log.warn(`⚠️ Fresh fetch attempt ${attempt}: ${fetchErr.message}`);
+                }
+            }
+
+            if (!media) {
+                media = await msg.downloadMedia();
+            }
+
+            if (media && media.data) {
+                const mime = media.mimetype || 'audio/ogg';
+                log.info(`✅ Media downloaded (attempt ${attempt})`);
+                return { base64: media.data, filename: buildFilename(msg, mime) };
+            }
+        } catch (err) {
+            const errMsg = (err.message || '').toLowerCase();
+            if (attempt < 3 && (errMsg.includes('detached') || errMsg === 'r' || errMsg.includes('frame') || errMsg.includes('timeout'))) {
+                const delay = attempt * 3000;
+                log.warn(`⚠️ Download media attempt ${attempt}/3 gagal (${err.message}), coba ulang dalam ${delay}ms...`);
+                await new Promise(r => setTimeout(r, delay));
+                continue;
+            }
+            log.warn(`⚠️ Gagal download media (${attempt}/3): ${err.message}`);
+        }
+    }
+    return null;
+}
+
+/**
  * Handle text message
  */
 async function handleTextMessage(msg, sessionKey, client = null) {
@@ -394,22 +493,14 @@ async function handleMediaMessage(msg, sessionKey, client = null) {
         let mediaBase64 = null;
         let mediaFilename = null;
 
-        try {
-            const media = await msg.downloadMedia();
-            if (media) {
-                mediaBase64 = media.data;
-                mediaFilename = buildFilename(
-                    msg,
-                    media.mimetype
-                );
-                log.info(
-                    `✅ Media downloaded: ${mediaFilename}`
-                );
-            }
-        } catch (err) {
-            log.warn(
-                `⚠️ Gagal download media: ${err.message}`
-            );
+        // Retry download media dengan multiple strategies
+        const mediaResult = await retryDownloadMedia(msg, client, log);
+
+        if (mediaResult) {
+            mediaBase64 = mediaResult.base64;
+            mediaFilename = mediaResult.filename;
+        } else {
+            log.warn(`⚠️ Semua percobaan download media gagal — kirim sebagai [audio]`);
         }
 
         let transcription = null;

@@ -204,10 +204,10 @@ async function initClient(sessionKey, sessionData, launchAttempt = 1) {
                         }
                     } catch (pingErr) {
                         log.warn(`Keep-alive ping gagal: ${pingErr.message}`);
-                        if (pingErr.message && pingErr.message.includes('detached Frame')) {
+                        if (pingErr.message && (pingErr.message.includes('detached Frame') || pingErr.message.includes('timed out') || pingErr.message.includes('Timeout'))) {
                             detachedFrameCount++;
                             if (detachedFrameCount >= 3) {
-                                log.warn(`🔌 Detected ${detachedFrameCount} detached frame errors — restarting session...`);
+                                log.warn(`🔌 Detected ${detachedFrameCount} consecutive failures (detached frame / timeout) — restarting session...`);
                                 clearInterval(sessionData.keepAliveTimer);
                                 sessionData.keepAliveTimer = null;
                                 sessionData.status = 'disconnected';
@@ -223,7 +223,7 @@ async function initClient(sessionKey, sessionData, launchAttempt = 1) {
                                         await sleep(2000);
                                         await getOrCreate(sessionKey);
                                     } catch (e) {
-                                        log.error(`Auto-reconnect after detached frame error: ${e.message}`);
+                                        log.error(`Auto-reconnect after session failure: ${e.message}`);
                                     }
                                 }, 5000);
                             }

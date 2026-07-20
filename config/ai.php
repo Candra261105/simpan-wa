@@ -140,35 +140,23 @@ return [
     | Tentukan provider untuk setiap use case secara spesifik.
     | Nilai: 'auto' (ikuti default), 'ollama', 'groq', 'gemini', 'openrouter', 'deepseek'
     */
-    'use_case' => [
-        'chatbot'         => env('AI_USE_CASE_CHATBOT', 'auto'),          // AI Chat Bot admin
-        // 'customer_reply'  => env('AI_USE_CASE_CUSTOMER_REPLY', 'auto'),  // REMOVED - Not used
-        'analysis'        => env('AI_USE_CASE_ANALYSIS', 'auto'),        // Analisis dashboard
-        'faq_clustering'  => env('AI_USE_CASE_FAQ', 'auto'),             // FAQ clustering
-        'sentiment'       => env('AI_USE_CASE_SENTIMENT', 'auto'),       // Sentimen analisis
-        'transcription'   => env('AI_USE_CASE_TRANSCRIPTION', 'auto'),   // Transkripsi audio
-        // 'template_select' => env('AI_USE_CASE_TEMPLATE', 'auto'),        // REMOVED - Not used
-    ],
-
     'use_cases' => [
         'chatbot'         => env('AI_USE_CASE_CHATBOT', 'auto'),
-        // 'customer_reply'  => env('AI_USE_CASE_CUSTOMER_REPLY', 'auto'), // REMOVED
+        'customer_reply'  => env('AI_USE_CASE_CUSTOMER_REPLY', 'auto'),
         'analysis'        => env('AI_USE_CASE_ANALYSIS', 'auto'),
         'faq_clustering'  => env('AI_USE_CASE_FAQ', 'auto'),
         'sentiment'       => env('AI_USE_CASE_SENTIMENT', 'auto'),
         'transcription'   => env('AI_USE_CASE_TRANSCRIPTION', 'auto'),
-        // 'template_select' => env('AI_USE_CASE_TEMPLATE', 'auto'), // REMOVED
     ],
 
     // Default values when user resets to 'auto'
     'use_cases_default' => [
         'chatbot'         => 'auto',
-        // 'customer_reply'  => 'auto', // REMOVED
+        'customer_reply'  => 'auto',
         'analysis'        => 'auto',
         'faq_clustering'  => 'auto',
         'sentiment'       => 'auto',
         'transcription'   => 'auto',
-        // 'template_select' => 'auto', // REMOVED
     ],
 
     'fallback_priority' => [
@@ -199,6 +187,46 @@ return [
         'enabled' => true,
         'max_requests_per_minute' => 60,
         'max_requests_per_hour' => 1000,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Skill System
+    |--------------------------------------------------------------------------
+    | Context-aware AI skill matching system with 3-level fallback:
+    | Level 3: Year + Topics + Location
+    | Level 2: Topics + Year/Location
+    | Level 1: Core Topic only
+    | Level 0: AI generated with database reference
+    */
+    'skills' => [
+        'enabled' => env('AI_SKILLS_ENABLED', true),
+
+        'matching' => [
+            'level3_threshold' => 0.85,
+            'level2_threshold' => 0.65,
+            'level1_threshold' => 0.40,
+        ],
+
+        'context' => [
+            'extract_year' => true,
+            'extract_location' => true,
+            'extract_topics' => true,
+            'max_topics' => 5,
+        ],
+
+        'learning' => [
+            'auto_detect_feedback' => true,
+            'min_confidence_to_learn' => 0.6,
+            'positive_keywords' => [
+                'terima kasih', 'makasih', 'bermanfaat', 'jelas', 'paham',
+                'mengerti', 'mantap', 'lengkap', 'terimakasih', 'thanks',
+            ],
+            'negative_patterns' => [
+                'bukan itu', 'salah', 'tidak sesuai', 'bukan maksud',
+                'tidak membantu', 'tidak benar', 'kurang tepat',
+            ],
+        ],
     ],
 
     /*

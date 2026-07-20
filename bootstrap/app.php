@@ -9,6 +9,13 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\TrustProxies;
 
 return Application::configure(basePath: dirname(__DIR__))
+    ->withProviders([
+        App\Providers\SkillServiceProvider::class,
+        App\Providers\BroadcastServiceProvider::class,
+    ])
+    ->withEvents(discover: [
+        __DIR__ . '/../app/Listeners',
+    ])
     ->withRouting(
         web: __DIR__ . '/../routes/web.php',
         api: __DIR__ . '/../routes/api.php',

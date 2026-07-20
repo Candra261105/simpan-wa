@@ -23,4 +23,12 @@ yarn-error.log
 /.idea
 /.vscode
 /wa-sidecar/sessions/
+/wa-sidecar/node_modules/
+/wa-sidecar/logs/
+/wa-sidecar/.wwebjs_cache/
 nul
+*.sql.gz
+_check*.php
+_verify.php
+_restore*.php
+inbound_chats_simple.csv

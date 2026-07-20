@@ -2,7 +2,7 @@ const { execSync, spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 
-const phpBin = process.env.PHP_PATH || 'C:\\laragon\\bin\\php\\php-8.4.23-Win32-vs17-x64\\php.exe';
+const phpBin = process.env.PHP_PATH || 'C:\\tools\\php85\\php.exe';
 const artisan = path.join(__dirname, 'artisan');
 const logDir = path.join(__dirname, 'storage', 'logs');
 const schedulerPidFile = path.join(logDir, 'scheduler.pid');
