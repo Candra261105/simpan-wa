@@ -79,17 +79,10 @@
             if (empty($text)) return $text;
 
             $text = e($text);
-
-            $it = IntlBreakIterator::createCharacterInstance();
-            $it->setText($text);
-
+            $chars = preg_split('//u', $text, -1, PREG_SPLIT_NO_EMPTY);
             $result = '';
-            $boundary = 0;
-            foreach ($it as $next) {
-                if ($next === 0) continue;
-                $char = substr($text, $boundary, $next - $boundary);
-                $boundary = $next;
 
+            foreach ($chars as $char) {
                 $isEmoji = preg_match('/\p{Extended_Pictographic}/u', $char);
                 $isFlag = preg_match('/\p{Regional_Indicator}{2}/u', $char);
 

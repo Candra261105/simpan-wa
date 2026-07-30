@@ -11,47 +11,70 @@ use Illuminate\Support\Facades\Http;
 class RecoverAiProviders extends Command
 {
     protected $signature = 'ai:recover
-        {--cooldown= : Minutes since last check before retrying (default: 5)}';
+        {--cooldown= : Minutes since last check before retrying (default: 60)}
+        {--force : Abaikan cooldown dan paksa cek semua key}';
 
     protected $description = 'Auto-recover failed AI providers by rechecking their chat capability';
 
     public function handle(): int
     {
-        $cooldown = (int) ($this->option('cooldown') ?? config('ai.recovery_cooldown', 5));
+        $cooldown = (int) ($this->option('cooldown') ?? config('ai.recovery_cooldown', 60));
+        $force = $this->option('force');
 
-        $this->info("Checking failed keys with {$cooldown}min cooldown...");
+        if ($force) {
+            $this->info("Forcing recovery check for all keys...");
+        } else {
+            $this->info("Checking failed keys with {$cooldown}min cooldown...");
+        }
 
-        $failedKeys = ProviderApiKey::where('is_active', true)
-            ->where(function ($q) use ($cooldown) {
-                // Failed keys that haven't been checked recently
+        $query = ProviderApiKey::where('is_active', true);
+
+        if (!$force) {
+            $query->where(function ($q) use ($cooldown) {
                 $q->whereIn('status', ['error', 'exhausted', 'rate_limited'])
                   ->where(function ($q2) use ($cooldown) {
                       $q2->whereNull('last_checked_at')
                         ->orWhere('last_checked_at', '<=', now()->subMinutes($cooldown));
                   });
-                // Also re-check valid keys that don't have response_time_ms yet
                 $q->orWhere('status', 'valid')
                   ->whereNull('response_time_ms');
-            })
-            ->get();
+            });
+        }
 
-        if ($failedKeys->isEmpty()) {
-            $this->info('No failed keys to recover.');
+        $keys = $query->get();
+
+        if ($keys->isEmpty()) {
+            $this->info('No keys to recover.');
             return self::SUCCESS;
         }
 
-        $this->line("Found {$failedKeys->count()} key(s) to recheck...");
+        $this->line("Found {$keys->count()} key(s) to recheck...");
 
         $builtIn = ['groq', 'gemini', 'openrouter', 'deepseek'];
         $recovered = 0;
+        $decryptFailed = 0;
 
-        foreach ($failedKeys as $key) {
+        foreach ($keys as $key) {
             $this->output->write("  {$key->provider}... ");
 
             $apiKey = $this->decryptKey($key);
             if ($apiKey === null) {
-                $this->warn('cannot decrypt, skipped');
-                continue;
+                // Cek fallback .env
+                $envFallback = $this->getEnvFallback($key->provider);
+                if ($envFallback) {
+                    $apiKey = $envFallback;
+                    $this->output->write('(env fallback) ');
+                } else {
+                    $this->warn('cannot decrypt, skipped');
+                    $decryptFailed++;
+                    // Tandai key agar tidak terus dicek ulang
+                    $key->update([
+                        'status' => 'invalid',
+                        'status_message' => 'APP_KEY changed - decrypt failed. Set API key di .env',
+                        'last_checked_at' => now(),
+                    ]);
+                    continue;
+                }
             }
 
             try {
@@ -75,9 +98,24 @@ class RecoverAiProviders extends Command
         }
 
         $this->newLine();
-        $this->info("Done. {$recovered} key(s) recovered out of {$failedKeys->count()}.");
+        if ($decryptFailed > 0) {
+            $this->warn("{$decryptFailed} key(s) permanently failed decrypt. Set API keys via .env or re-encrypt.");
+        }
+        $this->info("Done. {$recovered} key(s) recovered out of {$keys->count()}.");
 
         return self::SUCCESS;
+    }
+
+    private function getEnvFallback(string $provider): ?string
+    {
+        $provider = strtolower($provider);
+        return match ($provider) {
+            'groq' => config('ai.groq.api_key') ?: config('services.groq.key'),
+            'gemini' => config('ai.gemini.api_key'),
+            'openrouter' => config('ai.openrouter.api_key'),
+            'deepseek' => config('ai.deepseek.api_key'),
+            default => config("ai.{$provider}.api_key"),
+        };
     }
 
     private function testChat(ProviderApiKey $key, string $decryptedKey): bool

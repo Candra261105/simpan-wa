@@ -1,0 +1,38 @@
+@startuml Activity Diagram Monitoring
+title Activity Diagram Monitoring
+skinparam monochrome true
+skinparam ActivityFontSize 11
+
+<style>
+activity {
+  Padding 10
+  Margin 5
+}
+partition {
+  Padding 15
+  Margin 10
+}
+</style>
+
+|Admin/Koordinator|
+start
+:Membuka menu
+Monitoring;
+
+|Sistem|
+:Mengambil data aktivitas pengguna
+serta informasi mengenai
+status kesehatan sistem;
+:Menampilkan berbagai informasi;
+
+note right
+  Informasi yang ditampilkan:
+  - Aktivitas pengguna yang sedang berlangsung
+  - Riwayat aktivitas
+  - Status layanan
+  - Kondisi sistem secara keseluruhan
+end note
+
+stop
+
+@enduml

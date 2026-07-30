@@ -110,9 +110,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::patch('/sessions/{id}',  [AIChatController::class, 'renameSession'])->name('sessions.rename');
         Route::delete('/sessions/{id}', [AIChatController::class, 'deleteSession'])->name('sessions.delete');
         Route::get('/history/{session}',[AIChatController::class, 'history'])->name('history');
-        Route::get('/status',           [AIChatController::class, 'status'])->name('status');
         Route::post('/chat',            [AIChatController::class, 'chat'])->name('chat')->middleware('throttle:20,1');
-        Route::post('/stream',          [AIChatController::class, 'stream'])->name('stream')->middleware('throttle:20,1');
     });
 
     /*
@@ -124,6 +122,20 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/data-explorer', function () {
         return view('data-explorer.index');
     })->name('data-explorer');
+
+    /*
+    |--------------------------------------------------------------------------
+    | AI Chats (manual CRUD) — untuk view lama yang masih pakai /ai-chats/*
+    |--------------------------------------------------------------------------
+    */
+    Route::prefix('ai-chats')->name('ai-chats.')->group(function () {
+        Route::get('/',         [\App\Http\Controllers\AiChatsController::class, 'index'])->name('index');
+        Route::get('/tambah',   [\App\Http\Controllers\AiChatsController::class, 'tambah'])->name('tambah');
+        Route::post('/store',   [\App\Http\Controllers\AiChatsController::class, 'store'])->name('store');
+        Route::get('/edit/{id}',[\App\Http\Controllers\AiChatsController::class, 'edit'])->name('edit');
+        Route::post('/update/{id}',[\App\Http\Controllers\AiChatsController::class, 'update'])->name('update');
+        Route::get('/hapus/{id}',[\App\Http\Controllers\AiChatsController::class, 'hapus'])->name('hapus');
+    });
 
 
 
@@ -138,6 +150,11 @@ Route::middleware(['auth', 'active'])->group(function () {
             PageController::class,
             'aiSettings'
         ])->name('ai-settings');
+
+        Route::get('/settings/templates', [
+            PageController::class,
+            'templates'
+        ])->name('settings.templates');
     });
 
     /*
@@ -192,6 +209,11 @@ Route::middleware(['auth', 'active'])->group(function () {
             PageController::class,
             'monitoring'
         ])->name('monitoring');
+
+        Route::get('/monitoring/pengawasan', [
+            PageController::class,
+            'pengawasan'
+        ])->name('monitoring.pengawasan');
         
         Route::get('/health', function () {
             return view('health.index');
@@ -210,4 +232,15 @@ Route::middleware(['auth', 'active'])->group(function () {
             'users'
         ])->name('users');
     });
+
+    /*
+    |--------------------------------------------------------------------------
+    | AI Lifecycle — Monitoring AI yang hidup dan terus belajar
+    |--------------------------------------------------------------------------
+    */
+
+    Route::get('/ai-life', [
+        \App\Http\Controllers\AiLifecycleController::class,
+        'index'
+    ])->name('ai-life');
 });

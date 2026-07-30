@@ -1,0 +1,41 @@
+@startuml Activity Diagram Koneksi WhatsApp
+title Activity Diagram Koneksi WhatsApp
+skinparam monochrome true
+skinparam ActivityFontSize 11
+
+<style>
+activity {
+  Padding 10
+  Margin 5
+}
+partition {
+  Padding 15
+  Margin 10
+}
+</style>
+
+|Admin|
+start
+:Membuka menu
+Koneksi WhatsApp;
+
+|Sistem|
+:Menghasilkan dan menampilkan
+QR Code yang harus dipindai
+menggunakan aplikasi WhatsApp
+pada perangkat pengguna;
+
+|Admin|
+:Memindai QR Code
+menggunakan aplikasi WhatsApp;
+
+|Sistem|
+:Melakukan proses autentikasi
+dan membangun sesi koneksi
+dengan WhatsApp;
+:Menampilkan status koneksi
+(terhubung atau tidak terhubung);
+
+stop
+
+@enduml

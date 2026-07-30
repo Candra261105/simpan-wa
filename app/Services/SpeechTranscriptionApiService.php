@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Log;
 /**
  * Transkripsi audio via API cloud (tanpa Whisper/FFmpeg lokal).
  *
- * Provider: groq (gratis tier), openai (Whisper resmi), none
+ * Provider: gemini (multimodal), groq (gratis tier), openai (Whisper resmi), none
  */
 class SpeechTranscriptionApiService
 {
@@ -20,7 +20,7 @@ class SpeechTranscriptionApiService
 
     public function provider(): string
     {
-        return strtolower((string) config('services.transcription.provider', 'groq'));
+        return strtolower((string) config('services.transcription.provider', 'gemini'));
     }
 
     /**
@@ -48,6 +48,11 @@ class SpeechTranscriptionApiService
         }
 
         $provider = $this->provider();
+
+        if ($provider === 'gemini') {
+            return $this->transcribeWithGemini($binary, $mime);
+        }
+
         $url      = $provider === 'openai'
             ? 'https://api.openai.com/v1/audio/transcriptions'
             : 'https://api.groq.com/openai/v1/audio/transcriptions';
@@ -91,9 +96,64 @@ class SpeechTranscriptionApiService
         }
     }
 
+    private function transcribeWithGemini(string $binary, ?string $mime): string
+    {
+        $apiKey = $this->apiKey();
+        if (empty($apiKey)) {
+            return '';
+        }
+
+        $model = config('services.transcription.gemini.model', 'gemini-2.5-flash');
+        $baseUrl = 'https://generativelanguage.googleapis.com/v1beta';
+
+        $prompt = 'Transkrip audio ini ke teks Bahasa Indonesia. Hanya berikan teks hasil transkripsi, tanpa penjelasan tambahan.';
+
+        try {
+            $response = Http::timeout((int) config('services.transcription.timeout', 120))
+                ->post("{$baseUrl}/models/{$model}:generateContent?key={$apiKey}", [
+                    'contents' => [
+                        [
+                            'parts' => [
+                                [
+                                    'inline_data' => [
+                                        'mime_type' => $mime ?? 'audio/ogg',
+                                        'data'      => base64_encode($binary),
+                                    ],
+                                ],
+                                [
+                                    'text' => $prompt,
+                                ],
+                            ],
+                        ],
+                    ],
+                ]);
+
+            if (! $response->successful()) {
+                Log::warning('Transkripsi Gemini gagal', [
+                    'status' => $response->status(),
+                    'body'   => mb_substr($response->body(), 0, 300),
+                ]);
+                return '';
+            }
+
+            $data = $response->json();
+            $text = trim((string) ($data['candidates'][0]['content']['parts'][0]['text'] ?? ''));
+
+            if ($text !== '') {
+                Log::info('Transkripsi Gemini OK', ['chars' => mb_strlen($text)]);
+            }
+
+            return $text;
+        } catch (\Throwable $e) {
+            Log::error('Transkripsi Gemini error: ' . $e->getMessage());
+            return '';
+        }
+    }
+
     private function apiKey(): string
     {
         $key = match ($this->provider()) {
+            'gemini' => (string) config('services.transcription.gemini.key', ''),
             'openai' => (string) config('services.transcription.openai.key', ''),
             'groq'   => (string) config('services.transcription.groq.key', ''),
             default  => '',
@@ -103,28 +163,43 @@ class SpeechTranscriptionApiService
             return $key;
         }
 
-        // Fallback: cari key groq valid dari tabel provider_api_keys
+        // Fallback: cari key dari tabel provider_api_keys
         try {
             $dbKey = ProviderApiKey::where('provider', $this->provider())
                 ->where('is_active', true)
-                ->where('status', 'valid')
                 ->orderBy('priority')
                 ->first();
 
             if ($dbKey) {
-                $decrypted = $dbKey->encrypted_key
-                    ? \Illuminate\Support\Facades\Crypt::decryptString($dbKey->encrypted_key)
-                    : ($dbKey->api_key_encrypted
-                        ? \Illuminate\Support\Facades\Crypt::decryptString($dbKey->api_key_encrypted)
-                        : null);
+                try {
+                    $decrypted = $dbKey->encrypted_key
+                        ? \Illuminate\Support\Facades\Crypt::decryptString($dbKey->encrypted_key)
+                        : ($dbKey->api_key_encrypted
+                            ? \Illuminate\Support\Facades\Crypt::decryptString($dbKey->api_key_encrypted)
+                            : null);
 
-                if ($decrypted) {
-                    Log::info("Transkripsi: fallback ke key dari database ({$this->provider()})");
-                    return $decrypted;
+                    if ($decrypted) {
+                        Log::info("Transkripsi: key dari database ({$this->provider()})");
+                        return $decrypted;
+                    }
+                } catch (\Throwable $dbErr) {
+                    Log::warning('Transkripsi: decrypt DB key gagal, cek .env', ['error' => $dbErr->getMessage()]);
                 }
             }
         } catch (\Throwable $e) {
             Log::warning('Transkripsi: gagal baca key dari database', ['error' => $e->getMessage()]);
+        }
+
+        // Fallback terakhir: baca langsung dari config ai
+        $provider = $this->provider();
+        $envKey = trim((string) match ($provider) {
+            'gemini' => config('ai.gemini.api_key', ''),
+            'groq'   => config('ai.groq.api_key', ''),
+            default  => config("ai.{$provider}.api_key", ''),
+        });
+        if ($envKey !== '') {
+            Log::info("Transkripsi: fallback ke {$provider} API key dari config ai");
+            return $envKey;
         }
 
         return '';

@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/** @property int $id @property string $user_id @property string $question_key @property string $answer_key @property string|null $context_key @property string $question_sample @property string $answer_sample @property int $hit_count @property int $contact_count @property array|null $contact_numbers @property \Carbon\Carbon|null $created_at @property \Carbon\Carbon|null $updated_at */
 class RepeatedQuestionStat extends Model
 {
     use HasUuids;

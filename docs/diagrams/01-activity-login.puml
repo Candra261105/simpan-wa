@@ -1,0 +1,43 @@
+@startuml Activity Diagram Login
+title Activity Diagram Login
+skinparam monochrome true
+skinparam ActivityFontSize 11
+
+<style>
+activity {
+  Padding 10
+  Margin 5
+}
+partition {
+  Padding 15
+  Margin 10
+}
+</style>
+
+|Pengguna|
+start
+:Membuka halaman login;
+:Mengetikkan username
+dan password;
+
+|Sistem|
+:Memvalidasi dengan membandingkan
+data masukan terhadap data
+yang tersimpan pada database;
+
+if (Data valid?) then (Ya)
+  :Mengenali peran pengguna;
+  :Membentuk sesi login;
+  :Mencatat log login;
+  :Mengarahkan ke halaman dashboard
+  sesuai hak akses;
+else (Tidak)
+  :Menampilkan pesan kesalahan;
+  |Pengguna|
+  :Meminta pengguna mengulangi
+  pengisian data login yang benar;
+endif
+
+stop
+
+@enduml

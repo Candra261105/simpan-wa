@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/** @property string $id @property string $user_id @property string $type @property string $status @property int|null $progress @property array|null $input_data @property array|null $output_data @property string|null $error_message @property string|null $provider_used @property string|null $model_used @property string|null $source @property \Carbon\Carbon|null $started_at @property \Carbon\Carbon|null $completed_at @property \Carbon\Carbon|null $created_at @property \Carbon\Carbon|null $updated_at */
 class AiOperation extends Model
 {
     use HasUuids;

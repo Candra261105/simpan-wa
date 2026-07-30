@@ -1,0 +1,38 @@
+@startuml Activity Diagram Dashboard Analitik
+title Activity Diagram Dashboard Analitik
+skinparam monochrome true
+skinparam ActivityFontSize 11
+
+<style>
+activity {
+  Padding 10
+  Margin 5
+}
+partition {
+  Padding 15
+  Margin 10
+}
+</style>
+
+|Koordinator|
+start
+:Membuka halaman
+dashboard analitik;
+
+|Sistem|
+:Mengambil dan mengolah data
+percakapan yang telah tersimpan;
+:Menampilkan berbagai informasi
+dalam bentuk statistik;
+
+note right
+  Informasi statistik:
+  - Jumlah pesan
+  - Jumlah kontak aktif
+  - Tren pesan berdasarkan periode
+  - Distribusi sentimen hasil analisis
+end note
+
+stop
+
+@enduml

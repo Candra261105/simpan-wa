@@ -72,10 +72,14 @@ return [
         'voice_reply' => filter_var(env('AUTO_REPLY_VOICE_REPLY', true), FILTER_VALIDATE_BOOLEAN),
     ],
 
-    // ── Transkripsi suara via API (Groq gratis / OpenAI Whisper resmi) ──
+    // ── Transkripsi suara via API (Gemini multimodal / Groq Whisper / OpenAI Whisper) ──
     'transcription' => [
-        'provider' => env('TRANSCRIPTION_PROVIDER', 'groq'),
+        'provider' => env('TRANSCRIPTION_PROVIDER', 'gemini'),
         'timeout'  => (int) env('TRANSCRIPTION_TIMEOUT', 120),
+        'gemini'   => [
+            'key'   => env('GEMINI_API_KEY', ''),
+            'model' => env('GEMINI_TRANSCRIPTION_MODEL', 'gemini-2.5-flash'),
+        ],
         'groq'     => [
             'key'   => trim((string) env('GROQ_TRANSCRIPTION_API_KEY', '')),
             'model' => env('GROQ_TRANSCRIPTION_MODEL', 'whisper-large-v3'),

@@ -10,3 +10,14 @@ Artisan::command('inspire', function () {
 
 // Schedule tasks
 Schedule::command('chats:enrich', ['--batch' => 100])->everyFiveMinutes()->withoutOverlapping();
+
+// Skill system: batch process learning setiap jam
+Schedule::command('skills:batch-process', ['--limit' => 100])->hourly()->withoutOverlapping()->environments(['production']);
+
+// ── AI Lifecycle Heartbeats ──
+// Jantung AI — berdetak terus menerus di berbagai interval
+Schedule::command('ai:heartbeat --mode=minute')->everyMinute()->withoutOverlapping()->appendOutputTo(storage_path('logs/ai-heartbeat.log'));
+Schedule::command('ai:heartbeat --mode=hour')->hourly()->withoutOverlapping()->appendOutputTo(storage_path('logs/ai-heartbeat.log'));
+Schedule::command('ai:heartbeat --mode=day')->dailyAt('03:00')->withoutOverlapping()->appendOutputTo(storage_path('logs/ai-heartbeat.log'));
+Schedule::command('ai:heartbeat --mode=week')->weeklyOn(1, '04:00')->withoutOverlapping()->appendOutputTo(storage_path('logs/ai-heartbeat.log'));
+Schedule::command('ai:heartbeat --mode=month')->monthlyOn(1, '05:00')->withoutOverlapping()->appendOutputTo(storage_path('logs/ai-heartbeat.log'));

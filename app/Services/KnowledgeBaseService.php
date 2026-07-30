@@ -7,6 +7,7 @@ use App\Models\Chat;
 use App\Models\KnowledgeItem;
 use App\Services\AI\AIProviderManager;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class KnowledgeBaseService
 {
@@ -97,6 +98,11 @@ class KnowledgeBaseService
     public function search(string $query, ?string $category = null, ?string $wilayah = null, int $limit = 20): array
     {
         $q = KnowledgeItem::query();
+
+        // Filter hanya item aktif (jika kolom is_active ada)
+        if (Schema::hasColumn('knowledge_items', 'is_active')) {
+            $q->where('is_active', true);
+        }
 
         if (!empty($query)) {
             $q->where(function ($sub) use ($query) {
@@ -190,6 +196,10 @@ class KnowledgeBaseService
     private function findSimilar(string $normalized, ?string $wilayah): ?KnowledgeItem
     {
         $items = KnowledgeItem::query();
+
+        if (Schema::hasColumn('knowledge_items', 'is_active')) {
+            $items->where('is_active', true);
+        }
 
         if ($wilayah) {
             $items->where('wilayah', $wilayah);

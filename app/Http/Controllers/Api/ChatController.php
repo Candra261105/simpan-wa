@@ -126,13 +126,15 @@ class ChatController extends Controller
             return response()->json(['error' => 'Forbidden'], 403);
         }
 
-        // Validasi keyword: balasan harus mengandung minimal 1 kata kunci dari pertanyaan
-        $questionText = $orig->transcription ?? $orig->message;
-        if (!KeywordHelper::hasCommonKeyword($questionText, $request->message)) {
-            return response()->json([
-                'error' => 'Balasan tidak memiliki kata kunci yang sama dengan pertanyaan. Pastikan balasan mengandung minimal 1 kata kunci dari pertanyaan pengguna.',
-                'hint' => 'Kata kunci yang terdeteksi: ' . implode(', ', KeywordHelper::extractKeywords($questionText))
-            ], 422);
+        // Validasi keyword: skip jika dari template
+        if (!$request->boolean('from_template', false)) {
+            $questionText = $orig->transcription ?? $orig->message;
+            if (!KeywordHelper::hasCommonKeyword($questionText, $request->message)) {
+                return response()->json([
+                    'error' => 'Balasan tidak memiliki kata kunci yang sama dengan pertanyaan. Pastikan balasan mengandung minimal 1 kata kunci dari pertanyaan pengguna.',
+                    'hint' => 'Kata kunci yang terdeteksi: ' . implode(', ', KeywordHelper::extractKeywords($questionText))
+                ], 422);
+            }
         }
 
         $session = WhatsAppSession::connectedForWilayah($user->wilayah);

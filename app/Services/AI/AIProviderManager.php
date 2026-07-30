@@ -229,6 +229,34 @@ class AIProviderManager
             }
         }
 
+        // FALLBACK: baca dari .env / config jika decrypt DB gagal
+        $fallbackKey = $this->getEnvFallbackKey($key->provider);
+        if ($fallbackKey) {
+            return $fallbackKey;
+        }
+
+        return null;
+    }
+
+    /**
+     * Fallback ke .env/config ketika decrypt dari database gagal (APP_KEY berubah).
+     */
+    private function getEnvFallbackKey(string $provider): ?string
+    {
+        $provider = strtolower($provider);
+        $envKey = match ($provider) {
+            'groq' => config('ai.groq.api_key') ?: config('services.groq.key'),
+            'gemini' => config('ai.gemini.api_key'),
+            'openrouter' => config('ai.openrouter.api_key'),
+            'deepseek' => config('ai.deepseek.api_key'),
+            default => config("ai.{$provider}.api_key"),
+        };
+
+        if ($envKey && trim($envKey) !== '') {
+            Log::info("AIProviderManager: using .env fallback key for provider {$provider}");
+            return trim($envKey);
+        }
+
         return null;
     }
 
@@ -553,7 +581,7 @@ class AIProviderManager
         $sessionOverrides = session('ai_use_case_overrides', []);
         $preferred = array_key_exists($useCase, $sessionOverrides)
             ? $sessionOverrides[$useCase]
-            : config('ai.use_case.' . $useCase, 'auto');
+            : config('ai.use_cases.' . $useCase, 'gemini');
 
         Log::info("AI UseCase: {$useCase}, preferred provider: {$preferred}, complexity: {$complexity}");
 
@@ -577,7 +605,9 @@ class AIProviderManager
                         Log::info("AI UseCase {$useCase} handled by preferred provider: {$preferred}");
                         $this->recordTokenUsageOnKey($keyModel, $prompt, $result);
                         $this->markKeyStatus($keyModel, self::KEY_STATUS_VALID);
-                        return $result;
+                        
+                        // Clean AI response dari artifacts
+                        return $this->cleanAiResponse($result);
                     }
                 } catch (\Throwable $e) {
                     $this->classifyAndMarkError($keyModel, $e->getMessage());
@@ -589,13 +619,44 @@ class AIProviderManager
         }
 
         try {
-            return $this->generate($prompt, $options);
+            $result = $this->generate($prompt, $options);
+            // Clean AI response dari artifacts
+            return $this->cleanAiResponse($result);
         } catch (\Throwable $e) {
             Log::warning("AI UseCase {$useCase} all providers failed; returning safe fallback", [
                 'error' => $e->getMessage(),
             ]);
             return $this->safeFallbackForUseCase($useCase);
         }
+    }
+
+    /**
+     * Clean AI response dari artifacts seperti <think>, <analysis>, dll
+     */
+    private function cleanAiResponse(string $response): string
+    {
+        // Remove <think>...</think> blocks (both closed and unclosed)
+        $response = preg_replace('/<think>.*?(?:<\/think>|\z)/is', '', $response);
+        
+        // Remove other XML-like tags yang umum dari AI
+        $response = preg_replace('/<\/?(?:analysis|reasoning|process|thinking)>/i', '', $response);
+        
+        // Remove "Here's a thinking process:" dan sejenisnya
+        $response = preg_replace('/Here\'?s? (?:a |the )?(?:thinking|thought|reasoning|analysis) process:.*?(?=\n\n|\z)/is', '', $response);
+        
+        // Remove markdown-style thinking sections
+        $response = preg_replace('/\*\*(?:Thinking|Analysis|Process|Reasoning):\*\*.*?(?=\n\n|\z)/is', '', $response);
+        
+        // Remove numbered thinking steps
+        $response = preg_replace('/^\d+\.\s+\*\*.*?\*\*.*?(?=\n\n|\z)/ims', '', $response);
+        
+        // Remove "Here's a thinking process" or similar intro lines
+        $response = preg_replace('/^.*?Here\'?s? (?:a |the )?(?:thinking|thought|reasoning|analysis).*?\n/is', '', $response);
+        
+        // Clean multiple newlines
+        $response = preg_replace('/\n{3,}/', "\n\n", $response);
+        
+        return trim($response);
     }
 
     public function setProvider(string $provider): void
@@ -784,7 +845,7 @@ class AIProviderManager
 
     public function getUseCases(): array
     {
-        return array_keys(config('ai.use_case', []));
+        return array_keys(config('ai.use_cases', []));
     }
 
     public function healthCheck(): array

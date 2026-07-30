@@ -293,17 +293,18 @@ class TtsController extends Controller
             'score'  => 0.0,
         ];
 
-        if (! $chat->media_path) {
-            return $empty;
-        }
-
-        $path = storage_path('app/public/' . $chat->media_path);
-        if (! file_exists($path)) {
-            return $empty;
+        $path = null;
+        if ($chat->media_path) {
+            $candidate = storage_path('app/public/' . $chat->media_path);
+            if (file_exists($candidate)) {
+                $path = $candidate;
+            }
         }
 
         try {
-            $pipeline = $this->audioPipeline->process($user, $chat, $path, $chat->transcription);
+            $pipeline = $this->audioPipeline->process(
+                $user, $chat, $path, $chat->transcription
+            );
 
             $chat->update([
                 'transcription' => $pipeline['transcription'] ?: $chat->transcription,

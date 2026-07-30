@@ -1,0 +1,46 @@
+@startuml Activity Diagram Manajemen Pengguna
+title Activity Diagram Manajemen Pengguna
+skinparam monochrome true
+skinparam ActivityFontSize 11
+
+<style>
+activity {
+  Padding 10
+  Margin 5
+}
+partition {
+  Padding 15
+  Margin 10
+}
+</style>
+
+|Admin|
+start
+:Mengakses menu
+Manajemen Pengguna;
+
+|Sistem|
+:Memuat daftar seluruh
+akun terdaftar;
+
+|Admin|
+:Memilih tindakan;
+
+note right
+  Tindakan yang tersedia:
+  - Menambahkan pengguna baru
+    lengkap dengan hak aksesnya
+  - Memperbarui informasi pengguna lama
+  - Menonaktifkan akun yang
+    sudah tidak terpakai
+end note
+
+|Sistem|
+:Memvalidasi data;
+:Merekam perubahan ke database;
+:Menampilkan hasil pada
+daftar pengguna;
+
+stop
+
+@enduml

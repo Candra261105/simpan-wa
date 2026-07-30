@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/** @property string $id @property string $user_id @property string $title @property bool $is_pinned @property \Carbon\Carbon|null $last_message_at @property \Carbon\Carbon|null $created_at @property \Carbon\Carbon|null $updated_at */
 class AIChatSession extends Model
 {
     use HasUuids;

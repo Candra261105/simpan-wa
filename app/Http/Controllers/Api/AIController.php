@@ -366,7 +366,7 @@ class AIController extends Controller
     {
         $sessionOverrides = session('ai_use_case_overrides', []);
         $useCaseProviders = [];
-        foreach (config('ai.use_case', []) as $useCase => $provider) {
+        foreach (config('ai.use_cases', []) as $useCase => $provider) {
             $useCaseProviders[$useCase] = $sessionOverrides[$useCase] ?? $provider;
         }
 
@@ -436,7 +436,7 @@ class AIController extends Controller
             'message' => 'Konfigurasi AI berhasil diperbarui',
             'data' => [
                 'default_provider' => config('ai.provider', 'ollama'),
-                'use_cases' => config('ai.use_case', []),
+                'use_cases' => config('ai.use_cases', []),
                 'session_overrides' => session('ai_use_case_overrides', []),
             ],
         ]);

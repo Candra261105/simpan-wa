@@ -128,6 +128,11 @@ class HealthController extends Controller
             'status' => $overallStatus,
             'timestamp' => now()->toIso8601String(),
             'response_time_ms' => $totalResponseTime,
+            'system' => [
+                'php_version' => PHP_VERSION,
+                'laravel_version' => app()::VERSION,
+                'environment' => app()->environment(),
+            ],
             'checks' => $checks,
         ]);
     }

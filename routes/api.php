@@ -28,6 +28,57 @@ Route::post('/wa/incoming', [ChatController::class, 'incoming'])->name('wa.incom
 Route::post('/wa/log-audit', [ChatController::class, 'logAudit'])->name('wa.log-audit');
 Route::post('/wa/heartbeat', [WhatsAppController::class, 'heartbeat'])->name('wa.heartbeat');
 
+// ── Public: Endpoint untuk sidecar mengambil API key transkripsi ──────────────
+Route::get('/transcription-key', function () {
+    $secret = request()->header('X-WA-Secret');
+    if (!$secret || $secret !== config('services.wa_sidecar.secret')) {
+        return response()->json(['error' => 'Unauthorized'], 401);
+    }
+
+    $provider = config('services.transcription.provider', 'groq');
+    $key = '';
+
+    // Coba dari config .env dulu
+    if ($provider === 'groq') {
+        $key = trim((string) config('services.transcription.groq.key', ''));
+        if (!$key) $key = trim((string) config('ai.groq.api_key', ''));
+    } elseif ($provider === 'openai') {
+        $key = trim((string) config('services.transcription.openai.key', ''));
+    }
+
+    // Fallback ke database
+    if (!$key) {
+        try {
+            $dbKey = \App\Models\ProviderApiKey::where('provider', $provider)
+                ->where('is_active', true)
+                ->where('status', 'valid')
+                ->orderBy('priority')
+                ->first();
+            if ($dbKey) {
+                try {
+                    $decrypted = $dbKey->encrypted_key
+                        ? \Illuminate\Support\Facades\Crypt::decryptString($dbKey->encrypted_key)
+                        : ($dbKey->api_key_encrypted
+                            ? \Illuminate\Support\Facades\Crypt::decryptString($dbKey->api_key_encrypted)
+                            : null);
+                    if ($decrypted) $key = $decrypted;
+                } catch (\Throwable $e) {
+                    // Fallback .env lagi jika decrypt gagal
+                    if ($provider === 'groq') $key = trim((string) config('ai.groq.api_key', ''));
+                }
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('Transcription-key endpoint: DB error', ['error' => $e->getMessage()]);
+        }
+    }
+
+    return response()->json([
+        'key' => $key,
+        'provider' => $provider,
+        'source' => $key ? 'configured' : 'empty',
+    ]);
+})->name('transcription-key');
+
 // ── Authenticated API ──────────────────────────────────────────────────────────
 Route::middleware(['auth', 'active'])->group(function () {
 
@@ -126,9 +177,23 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     // ── Monitoring — Admin + Koordinator saja ─────────────────────────────────
     Route::middleware('role:admin_provinsi,koordinator_provinsi,admin_kabkota,koordinator_kabkota')->group(function () {
-        Route::get('/monitoring',     [MonitoringController::class, 'index']);
-        Route::get('/monitoring/pdf', [MonitoringController::class, 'downloadPdf']);
+        Route::get('/monitoring',              [MonitoringController::class, 'index']);
+        Route::get('/monitoring/pdf',          [MonitoringController::class, 'downloadPdf']);
         Route::get('/monitoring/response-time', [MonitoringController::class, 'responseTimeDetail']);
+        Route::get('/monitoring/pengawasan',   [\App\Http\Controllers\Api\PengawasanController::class, 'index']);
+    });
+
+    // ── Templates (untuk dokumentasi chat) ─────────────────────────────────
+    Route::middleware('role:admin_provinsi,koordinator_provinsi,admin_kabkota,koordinator_kabkota,petugas')->group(function () {
+        Route::get('/templates',          [\App\Http\Controllers\Api\TemplateController::class, 'index']);
+        Route::get('/templates/categories', [\App\Http\Controllers\Api\TemplateController::class, 'categories']);
+    });
+
+    Route::middleware('role:admin_provinsi,koordinator_provinsi,admin_kabkota,koordinator_kabkota')->group(function () {
+        Route::post('/templates',         [\App\Http\Controllers\Api\TemplateController::class, 'store']);
+        Route::get('/templates/{id}',     [\App\Http\Controllers\Api\TemplateController::class, 'show']);
+        Route::put('/templates/{id}',     [\App\Http\Controllers\Api\TemplateController::class, 'update']);
+        Route::delete('/templates/{id}',  [\App\Http\Controllers\Api\TemplateController::class, 'destroy']);
     });
 
     // ── Analisis — Admin + Koordinator saja ───────────────────────────────────
@@ -180,5 +245,14 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/search/pdf',       [\App\Http\Controllers\Api\DataExplorerController::class, 'downloadSearchPdf']);
         Route::get('/search/excel',     [\App\Http\Controllers\Api\DataExplorerController::class, 'downloadSearchExcel']);
         Route::put('/chat/{id}',        [\App\Http\Controllers\Api\DataExplorerController::class, 'updateChat']);
+    });
+
+    // ── AI Lifecycle ─────────────────────────────────────────────────
+    Route::middleware('auth:sanctum')->prefix('ai/lifecycle')->name('api.ai.lifecycle.')->group(function () {
+        Route::get('/vital',                [\App\Http\Controllers\Api\AILifecycleController::class, 'vital'])->name('vital');
+        Route::get('/tuning',               [\App\Http\Controllers\Api\AILifecycleController::class, 'tuning'])->name('tuning');
+        Route::get('/gaps',                 [\App\Http\Controllers\Api\AILifecycleController::class, 'gaps'])->name('gaps');
+        Route::post('/heartbeat',           [\App\Http\Controllers\Api\AILifecycleController::class, 'heartbeat'])->name('heartbeat');
+        Route::post('/synthesize',          [\App\Http\Controllers\Api\AILifecycleController::class, 'synthesize'])->name('synthesize');
     });
 });

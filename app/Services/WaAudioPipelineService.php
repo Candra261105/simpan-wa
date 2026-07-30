@@ -30,14 +30,17 @@ class WaAudioPipelineService
     public function process(
         User $user,
         Chat $chat,
-        string $audioPath,
+        ?string $audioPath = null,
         ?string $existingTranscription = null,
         ?\App\Models\WhatsAppSession $session = null
     ): array {
         $wilayah = trim((string) ($user->wilayah ?? $chat->wilayah ?? 'PST BPS'));
 
-        $raw = $this->transcription->transcribeOnly($audioPath, $existingTranscription);
-        $transcript = trim((string) ($raw['transcription'] ?? ''));
+        $transcript = trim((string) ($existingTranscription ?? ''));
+        if ($transcript === '' && $audioPath && file_exists($audioPath)) {
+            $raw = $this->transcription->transcribeOnly($audioPath, null);
+            $transcript = trim((string) ($raw['transcription'] ?? ''));
+        }
 
         if ($transcript === '') {
             return [

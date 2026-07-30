@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/** @property string $id @property string|null $wa_message_id @property string|null $dedup_hash @property string|null $replied_to_id @property string|null $user_id @property string $contact_number @property string $contact_name @property string $message @property string $direction @property string $status @property string|null $wilayah @property string|null $region_code @property string|null $screenshot_path @property bool $is_auto_replied @property bool $is_group @property int|null $frustration_count @property string|null $sentiment @property \Carbon\Carbon|null $timestamp @property string|null $message_type @property string|null $media_path @property string|null $transcription @property string|null $ai_summary @property bool $needs_voice_reply @property int|null $response_time_seconds @property bool $is_first_reply @property \Carbon\Carbon|null $replied_at @property bool $is_voice_question @property bool $is_voice_answer @property string|null $tts_audio_path @property int|null $audio_duration_seconds @property array|null $metadata @property string|null $intent_category @property string|null $urgency_level @property array|null $topic_tags @property array|null $extracted_entities @property \Carbon\Carbon|null $created_at @property \Carbon\Carbon|null $updated_at */
 class Chat extends Model
 {
     use HasUuids;

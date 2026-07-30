@@ -558,16 +558,15 @@ class SmartApiKeyController extends Controller
 
     private function autoRouteAllUseCases(string $provider): void
     {
-        // Get all available use cases from config
+        // Keep all use cases following the default priority chain (Gemini first),
+        // so newly added providers serve as fallback only
         $useCases = config('ai.use_cases_default', []);
         
-        // Build the override array with all use cases pointing to this provider
         $overrides = [];
         foreach (array_keys($useCases) as $useCase) {
-            $overrides[$useCase] = $provider;
+            $overrides[$useCase] = 'auto';
         }
         
-        // Store in session for immediate effect
         session(['ai_use_case_overrides' => $overrides]);
 
         $user = request()->user();
@@ -579,7 +578,7 @@ class SmartApiKeyController extends Controller
             $this->applyKeyToRuntimeConfig($key);
         }
         
-        Log::info("Auto-routed all use cases to provider: {$provider}", [
+        Log::info("Provider {$provider} added as fallback, use cases follow default priority (Gemini first)", [
             'use_cases' => array_keys($overrides),
             'provider' => $provider,
         ]);

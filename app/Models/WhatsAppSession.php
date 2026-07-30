@@ -10,7 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Session WA per WILAYAH — satu nomor WA untuk satu wilayah.
  * Semua user dalam wilayah yang sama (admin, koordinator, petugas)
  * berbagi session WhatsApp yang sama.
- */
+ *
+ * @property int $id @property string $user_id @property string $wilayah @property string|null $region_code @property string $session_key @property bool $connected @property string|null $wa_number @property string|null $wa_name @property array|null $qr_code @property \Carbon\Carbon|null $connected_at @property \Carbon\Carbon|null $last_heartbeat @property \Carbon\Carbon|null $created_at @property \Carbon\Carbon|null $updated_at */
 class WhatsAppSession extends Model
 {
     use HasUuids;

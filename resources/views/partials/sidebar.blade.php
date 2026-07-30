@@ -21,6 +21,7 @@
             'items' => [
                 ['route' => 'analisis',     'label' => 'Analisis Lanjutan', 'icon' => 'eye',       'roles' => ['admin_provinsi','koordinator_provinsi','admin_kabkota','koordinator_kabkota']],
                 ['route' => 'monitoring',      'label' => 'Monitoring',        'icon' => 'chart-pie', 'roles' => ['admin_provinsi','koordinator_provinsi','admin_kabkota','koordinator_kabkota']],
+                ['route' => 'monitoring.pengawasan', 'label' => 'Pengawasan', 'icon' => 'eye', 'roles' => ['admin_provinsi','koordinator_provinsi','admin_kabkota','koordinator_kabkota']],
                 ['route' => 'data-explorer',   'label' => 'Data Explorer',    'icon' => 'search',    'roles' => ['admin_provinsi','koordinator_provinsi','admin_kabkota','koordinator_kabkota']],
                 ['route' => 'bot-chat',      'label' => 'Bot Chat AI',      'icon' => 'bot',       'roles' => null],
             ],
@@ -28,7 +29,8 @@
         [
             'group' => 'PENGATURAN',
             'items' => [
-                ['route' => 'ai-settings', 'label' => 'Pengaturan AI',  'icon' => 'bot',     'roles' => ['admin_provinsi','koordinator_provinsi','admin_kabkota','koordinator_kabkota']],
+                ['route' => 'ai-settings',       'label' => 'Pengaturan AI',  'icon' => 'bot',     'roles' => ['admin_provinsi','koordinator_provinsi','admin_kabkota','koordinator_kabkota']],
+                ['route' => 'settings.templates', 'label' => 'Template',       'icon' => 'chat',    'roles' => ['admin_provinsi','koordinator_provinsi','admin_kabkota','koordinator_kabkota']],
                 ['route' => 'users',       'label' => 'Manajemen User', 'icon' => 'users',   'roles' => ['admin_provinsi','admin_kabkota']],
             ],
         ],

@@ -244,6 +244,41 @@
                         </div>
                     </div>
 
+                    {{-- Template Panel --}}
+                    <div class="border-t border-hairline">
+                        <button @click="showTemplatePanel = !showTemplatePanel; if(showTemplatePanel && !templates.length) loadTemplates()"
+                                class="w-full px-4 py-2 flex items-center gap-2 text-[10px] font-bold text-slate-500 uppercase tracking-wider hover:bg-slate-50 transition-colors">
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                            <span x-text="showTemplatePanel ? 'Tutup Template' : 'Gunakan Template'"></span>
+                            <span class="ml-auto text-[9px] text-slate-400" x-text="templates.length + ' template'"></span>
+                        </button>
+                        <div x-show="showTemplatePanel" x-collapse class="px-4 pb-3">
+                            <input type="text" x-model="searchTpl" @input.debounce.300ms="loadTemplates()"
+                                   placeholder="Cari template..."
+                                   class="input w-full text-xs mb-2 py-1.5">
+                            <div class="max-h-48 overflow-y-auto space-y-1 custom-scrollbar">
+                                <template x-if="loadingTpl">
+                                    <p class="text-[10px] text-slate-400 text-center py-3">Memuat template...</p>
+                                </template>
+                                <template x-for="tpl in templates" :key="tpl.id">
+                                    <button @click="useTemplate(tpl)"
+                                            class="w-full text-left px-3 py-2 rounded-lg text-xs hover:bg-bps-soft transition-colors border border-transparent hover:border-bps/20">
+                                        <div class="font-medium text-slate-700" x-text="tpl.title"></div>
+                                        <div class="text-[10px] text-slate-400 truncate mt-0.5" x-text="tpl.content"></div>
+                                        <template x-if="tpl.category">
+                                            <span class="inline-block mt-1 px-1.5 py-0.5 rounded text-[8px] font-bold bg-blue-100 text-blue-600" x-text="tpl.category"></span>
+                                        </template>
+                                    </button>
+                                </template>
+                                <template x-if="!loadingTpl && templates.length === 0">
+                                    <p class="text-[10px] text-slate-400 text-center py-3">Tidak ada template</p>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+
                     {{-- Quick Reply Input --}}
                     <div class="p-4 bg-white border-t border-hairline flex items-end gap-3">
                         <div class="flex-1">
@@ -300,6 +335,13 @@ function chatDoc() {
         sending: false,
         aiSuggestion: null,
         suggestedMsgId: null,
+        fromTemplate: false,
+
+        // Templates
+        showTemplatePanel: false,
+        templates: [],
+        searchTpl: '',
+        loadingTpl: false,
 
         // ── Init ──────────────────────────────────────────────────────
         init() {
@@ -347,6 +389,32 @@ function chatDoc() {
             }
         },
 
+        async loadTemplates() {
+            this.loadingTpl = true;
+            try {
+                const params = new URLSearchParams();
+                if (this.searchTpl) params.set('search', this.searchTpl);
+                const r = await apiFetch('/api/templates?' + params.toString());
+                const d = await r.json();
+                if (d.success) this.templates = d.data;
+            } catch (e) {
+                console.error('Load templates error:', e);
+            } finally {
+                this.loadingTpl = false;
+            }
+        },
+
+        async useTemplate(tpl) {
+            this.replyText = tpl.content;
+            this.fromTemplate = true;
+            this.showTemplatePanel = false;
+            this.$nextTick(() => {
+                const textarea = document.querySelector('textarea[x-model="replyText"]');
+                if (textarea) this.autoResize({ target: textarea });
+            });
+            toast('Template "' + tpl.title + '" siap diedit', 'success');
+        },
+
         async sendManualReply() {
             if (!this.activeContact || !this.replyText.trim()) return;
             
@@ -368,7 +436,8 @@ function chatDoc() {
                     method: 'POST',
                     body: JSON.stringify({
                         chat_id: chatId,
-                        message: this.replyText.trim()
+                        message: this.replyText.trim(),
+                        from_template: this.fromTemplate
                     })
                 });
                 const d = await r.json();
@@ -377,6 +446,7 @@ function chatDoc() {
                     this.replyText = '';
                     this.aiSuggestion = null;
                     this.suggestedMsgId = null;
+                    this.fromTemplate = false;
                     
                     // Update thread
                     if (d.chat) {

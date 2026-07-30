@@ -313,7 +313,7 @@
                 <h2 class="text-lg font-bold text-slate-800">🎯 Routing per Fitur</h2>
                 <p class="text-xs text-slate-500">Pilih provider yang berbeda untuk setiap jenis tugas AI.</p>
             </div>
-            <span class="text-xs text-slate-400 bg-slate-100 px-2 py-1 rounded-full">{{ count(config('ai.use_case', [])) }} fitur</span>
+            <span class="text-xs text-slate-400 bg-slate-100 px-2 py-1 rounded-full">{{ count(config('ai.use_cases', [])) }} fitur</span>
         </div>
 
         <div class="space-y-2">

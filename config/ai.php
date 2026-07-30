@@ -141,27 +141,27 @@ return [
     | Nilai: 'auto' (ikuti default), 'ollama', 'groq', 'gemini', 'openrouter', 'deepseek'
     */
     'use_cases' => [
-        'chatbot'         => env('AI_USE_CASE_CHATBOT', 'auto'),
-        'customer_reply'  => env('AI_USE_CASE_CUSTOMER_REPLY', 'auto'),
-        'analysis'        => env('AI_USE_CASE_ANALYSIS', 'auto'),
-        'faq_clustering'  => env('AI_USE_CASE_FAQ', 'auto'),
-        'sentiment'       => env('AI_USE_CASE_SENTIMENT', 'auto'),
-        'transcription'   => env('AI_USE_CASE_TRANSCRIPTION', 'auto'),
+        'chatbot'         => env('AI_USE_CASE_CHATBOT', 'gemini'),
+        'customer_reply'  => env('AI_USE_CASE_CUSTOMER_REPLY', 'gemini'),
+        'analysis'        => env('AI_USE_CASE_ANALYSIS', 'gemini'),
+        'faq_clustering'  => env('AI_USE_CASE_FAQ', 'gemini'),
+        'sentiment'       => env('AI_USE_CASE_SENTIMENT', 'gemini'),
+        'transcription'   => env('AI_USE_CASE_TRANSCRIPTION', 'gemini'),
     ],
 
     // Default values when user resets to 'auto'
     'use_cases_default' => [
-        'chatbot'         => 'auto',
-        'customer_reply'  => 'auto',
-        'analysis'        => 'auto',
-        'faq_clustering'  => 'auto',
-        'sentiment'       => 'auto',
-        'transcription'   => 'auto',
+        'chatbot'         => 'gemini',
+        'customer_reply'  => 'gemini',
+        'analysis'        => 'gemini',
+        'faq_clustering'  => 'gemini',
+        'sentiment'       => 'gemini',
+        'transcription'   => 'gemini',
     ],
 
     'fallback_priority' => [
-        'groq' => 1,        // Fast cloud AI first
-        'gemini' => 2,      // Then Google AI
+        'gemini' => 1,      // Google Gemini (primary - more reliable connectivity)
+        'groq' => 2,        // Fast cloud AI fallback
         'openrouter' => 3,  // Then multi-provider gateway
         'deepseek' => 4,    // Final official API fallback
         'ollama' => 99,     // Local AI disabled by default in this setup

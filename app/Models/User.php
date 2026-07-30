@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
+/** @property string $id @property string $nama @property string $username @property string $password @property string $role @property string $level @property string|null $wilayah @property string|null $region_code @property string $status @property \Carbon\Carbon|null $last_login @property \Carbon\Carbon|null $last_active_at @property \Carbon\Carbon|null $created_at @property \Carbon\Carbon|null $updated_at */
 class User extends Authenticatable
 {
     use HasUuids, Notifiable;

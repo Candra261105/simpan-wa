@@ -77,6 +77,11 @@ class PageController extends Controller
         return view('monitoring.index', ['user' => $this->userData()]);
     }
 
+    public function pengawasan()
+    {
+        return view('monitoring.pengawasan', ['user' => $this->userData()]);
+    }
+
     public function whatsapp()
     {
         return view('whatsapp.index', ['user' => $this->userData()]);
@@ -89,8 +94,7 @@ class PageController extends Controller
 
     public function tts()
     {
-        $chats = DB::table('ai_chats')->orderByDesc('id')->get();
-        return view('tts.index', ['user' => $this->userData(), 'chats' => $chats]);
+        return view('tts.index', ['user' => $this->userData(),]);
     }
 
     public function users()
@@ -106,5 +110,10 @@ class PageController extends Controller
     public function aiSettings()
     {
         return view('settings.ai', ['user' => $this->userData()]);
+    }
+
+    public function templates()
+    {
+        return view('settings.templates', ['user' => $this->userData()]);
     }
 }

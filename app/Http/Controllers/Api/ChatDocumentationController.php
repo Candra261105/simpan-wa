@@ -70,8 +70,8 @@ class ChatDocumentationController extends Controller
             ->groupBy('contact_number')
             ->map(function ($messages) {
                 $messages  = $messages->sortByDesc('timestamp');
-                $latest    = $messages->first();
-                $firstIn   = $messages->where('direction', 'inbound')->last();
+                $latest    = $messages->first(); // Pesan terbaru
+                $firstIn   = $messages->where('direction', 'inbound')->first(); // Inbound terbaru (bukan last!)
                 $hasShot   = $messages->whereNotNull('screenshot_path')->isNotEmpty();
 
                 return [

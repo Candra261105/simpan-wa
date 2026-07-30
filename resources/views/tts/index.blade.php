@@ -27,7 +27,7 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-5 gap-4 min-h-[320px]">
             {{-- Daftar audio masuk --}}
-            <div class="lg:col-span-2 border border-slate-200 rounded-xl overflow-hidden flex flex-col max-h-[480px]">
+            <div class="lg:col-span-2 border border-slate-200 rounded-xl overflow-hidden flex flex-col          ">
                 <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                     Pesan Audio Masuk
                 </div>
@@ -150,14 +150,7 @@
                 </template>
             </div>
         </div>
-    </div>
 
-    <div>
-        @include('ai_chats.table')
-    </div>
-
-
-    </div>
 </div>
 @endsection
 
