@@ -180,7 +180,12 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/monitoring',              [MonitoringController::class, 'index']);
         Route::get('/monitoring/pdf',          [MonitoringController::class, 'downloadPdf']);
         Route::get('/monitoring/response-time', [MonitoringController::class, 'responseTimeDetail']);
-        Route::get('/monitoring/pengawasan',   [\App\Http\Controllers\Api\PengawasanController::class, 'index']);
+        Route::get('/monitoring/pengawasan',              [\App\Http\Controllers\Api\PengawasanController::class, 'index']);
+        Route::get('/monitoring/pengawasan/konsultasi-warning', [\App\Http\Controllers\Api\PengawasanController::class, 'konsultasiWarning']);
+        Route::get('/monitoring/pengawasan/konsultasi-selesai', [\App\Http\Controllers\Api\PengawasanController::class, 'konsultasiSelesai']);
+        Route::get('/monitoring/pengawasan/pdf',          [\App\Http\Controllers\Api\PengawasanController::class, 'downloadPdf']);
+        Route::get('/monitoring/pengawasan/csv',          [\App\Http\Controllers\Api\PengawasanController::class, 'downloadCsv']);
+        Route::get('/monitoring/pengawasan/excel',        [\App\Http\Controllers\Api\PengawasanController::class, 'downloadExcel']);
     });
 
     // ── Templates (untuk dokumentasi chat) ─────────────────────────────────

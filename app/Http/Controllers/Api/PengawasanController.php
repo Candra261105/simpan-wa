@@ -2,13 +2,18 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exports\PengawasanExport;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class PengawasanController extends Controller
 {
@@ -191,5 +196,407 @@ class PengawasanController extends Controller
             Carbon::SATURDAY  => 'Sabtu',
             default           => '-',
         };
+    }
+
+    // ── Daftar Konsultasi — Warning Sasaran Mutu ISO ──────────────────────────
+    public function konsultasiWarning(Request $request): JsonResponse
+    {
+        $request->validate([
+            'start_date' => 'nullable|date',
+            'end_date'   => 'nullable|date|after_or_equal:start_date',
+            'search'     => 'nullable|string|max:100',
+            'wilayah'    => 'nullable|string|max:100',
+            'page'       => 'nullable|integer|min:1',
+            'per_page'   => 'nullable|integer|min:10|max:200',
+        ]);
+
+        $user = Auth::user();
+        $startDate = $request->input('start_date', '2026-01-01');
+        $endDate   = $request->input('end_date', '2026-12-31');
+        $search    = $request->input('search', '');
+        $wilayah   = $request->input('wilayah', '');
+        $perPage   = (int) $request->input('per_page', 50);
+        $page      = max(1, (int) $request->input('page', 1));
+
+        // ── Kondisi ──
+        $subConditions = ["direction = 'inbound'", "status != 'replied'", "DATE(timestamp) BETWEEN ? AND ?"];
+        $bindings = [$startDate, $endDate];
+
+        if ($search) {
+            $s = "%{$search}%";
+            $subConditions[] = "(contact_number LIKE ? OR contact_name LIKE ? OR message LIKE ?)";
+            $bindings[] = $s;
+            $bindings[] = $s;
+            $bindings[] = $s;
+        }
+
+        if ($wilayah) {
+            $subConditions[] = "wilayah = ?";
+            $bindings[] = $wilayah;
+        } elseif (!$user->isProvinsi()) {
+            $subConditions[] = "wilayah = ?";
+            $bindings[] = $user->wilayah;
+        }
+
+        $subWhere = 'WHERE ' . implode(' AND ', $subConditions);
+
+        $countSql = "SELECT COUNT(*) as total FROM (
+            SELECT contact_number FROM chats {$subWhere} GROUP BY contact_number
+        ) sub";
+        $total = (int) (DB::select($countSql, $bindings)[0]->total ?? 0);
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $offset = ($page - 1) * $perPage;
+
+        $dataSql = "SELECT id, contact_number, contact_name, wilayah,
+                    message, timestamp, user_id, direction, status,
+                    response_time_seconds, replied_at
+            FROM (
+                SELECT c.id, c.contact_number, c.contact_name, c.wilayah,
+                       c.message, c.timestamp, c.user_id, c.direction, c.status,
+                       c.response_time_seconds, c.replied_at,
+                       ROW_NUMBER() OVER (PARTITION BY c.contact_number ORDER BY c.timestamp DESC, c.id DESC) as rn
+                FROM chats c
+                {$subWhere}
+            ) ranked
+            WHERE rn = 1";
+
+        $dataBindings = array_merge($bindings, [$perPage, $offset]);
+        $chats = DB::select($dataSql . " ORDER BY timestamp DESC LIMIT ? OFFSET ?", $dataBindings);
+
+        $operatorIds = collect($chats)->pluck('user_id')->filter()->unique();
+        $operators = User::whereIn('id', $operatorIds)->pluck('nama', 'id');
+
+        $results = collect($chats)->map(function ($chat) use ($operators) {
+            $ts = Carbon::parse($chat->timestamp);
+            $pending = $ts->diffInSeconds(now());
+            $durasiLabel = $this->formatDuration($pending);
+            $durasiJam = round($pending / 3600, 1);
+
+            return [
+                'id_transaksi'       => $chat->id,
+                'durasi_layanan'     => $durasiLabel,
+                'durasi_jam'         => $durasiJam,
+                'operator'           => $operators->get($chat->user_id) ?: '-',
+                'judul_konsultasi'   => $chat->message ? substr($chat->message, 0, 100) : '-',
+                'tanggal_transaksi'  => $ts->format('Y-m-d H:i:s'),
+                'jenis_konsumen'     => $chat->contact_name ?: $chat->contact_number,
+                'contact_number'     => $chat->contact_number,
+                'contact_url'        => url('/chat') . '?contact=' . urlencode($chat->contact_number),
+                'waktu_delegasi_terakhir' => $chat->replied_at ? Carbon::parse($chat->replied_at)->format('Y-m-d H:i:s') : '-',
+                'waktu_respon'       => $chat->response_time_seconds ? $this->formatDuration((int) $chat->response_time_seconds) : '-',
+            ];
+        });
+
+        // Total kontak unik untuk periode penuh
+        $totalAllSql = "SELECT COUNT(*) as total FROM (
+            SELECT contact_number FROM chats WHERE direction = 'inbound' AND DATE(timestamp) BETWEEN '2026-01-01' AND '2026-12-31' GROUP BY contact_number
+        ) sub";
+        $totalAll = (int) (DB::select($totalAllSql)[0]->total ?? 0);
+
+        return response()->json([
+            'success' => true,
+            'data'    => $results->values(),
+            'meta'    => [
+                'current_page' => $page,
+                'last_page'    => $lastPage,
+                'per_page'     => $perPage,
+                'total'        => $total,
+                'total_all'    => $totalAll,
+                'start_date'   => $startDate,
+                'end_date'     => $endDate,
+                'label'        => 'Warning Sasaran Mutu ISO',
+            ],
+        ]);
+    }
+
+    // ── Daftar Konsultasi — Monitoring Sasaran Mutu (Status Selesai) ──────────
+    public function konsultasiSelesai(Request $request): JsonResponse
+    {
+        $request->validate([
+            'start_date' => 'nullable|date',
+            'end_date'   => 'nullable|date|after_or_equal:start_date',
+            'search'     => 'nullable|string|max:100',
+            'wilayah'    => 'nullable|string|max:100',
+            'page'       => 'nullable|integer|min:1',
+            'per_page'   => 'nullable|integer|min:10|max:200',
+        ]);
+
+        $user = Auth::user();
+        $startDate = $request->input('start_date', '2026-01-01');
+        $endDate   = $request->input('end_date', '2026-12-31');
+        $search    = $request->input('search', '');
+        $wilayah   = $request->input('wilayah', '');
+        $perPage   = (int) $request->input('per_page', 50);
+        $page      = max(1, (int) $request->input('page', 1));
+
+        // ── Kondisi ──
+        $subConditions = ["direction = 'inbound'", "status = 'replied'", "DATE(timestamp) BETWEEN ? AND ?"];
+        $bindings = [$startDate, $endDate];
+
+        if ($search) {
+            $s = "%{$search}%";
+            $subConditions[] = "(contact_number LIKE ? OR contact_name LIKE ? OR message LIKE ?)";
+            $bindings[] = $s;
+            $bindings[] = $s;
+            $bindings[] = $s;
+        }
+
+        if ($wilayah) {
+            $subConditions[] = "wilayah = ?";
+            $bindings[] = $wilayah;
+        } elseif (!$user->isProvinsi()) {
+            $subConditions[] = "wilayah = ?";
+            $bindings[] = $user->wilayah;
+        }
+
+        $subWhere = 'WHERE ' . implode(' AND ', $subConditions);
+
+        $countSql = "SELECT COUNT(*) as total FROM (
+            SELECT contact_number FROM chats {$subWhere} GROUP BY contact_number
+        ) sub";
+        $total = (int) (DB::select($countSql, $bindings)[0]->total ?? 0);
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $offset = ($page - 1) * $perPage;
+
+        $dataSql = "SELECT id, contact_number, contact_name, wilayah,
+                    message, timestamp, user_id, direction, status,
+                    response_time_seconds, replied_at
+            FROM (
+                SELECT c.id, c.contact_number, c.contact_name, c.wilayah,
+                       c.message, c.timestamp, c.user_id, c.direction, c.status,
+                       c.response_time_seconds, c.replied_at,
+                       ROW_NUMBER() OVER (PARTITION BY c.contact_number ORDER BY c.timestamp DESC, c.id DESC) as rn
+                FROM chats c
+                {$subWhere}
+            ) ranked
+            WHERE rn = 1";
+
+        $dataBindings = array_merge($bindings, [$perPage, $offset]);
+        $chats = DB::select($dataSql . " ORDER BY timestamp DESC LIMIT ? OFFSET ?", $dataBindings);
+
+        $operatorIds = collect($chats)->pluck('user_id')->filter()->unique();
+        $operators = User::whereIn('id', $operatorIds)->pluck('nama', 'id');
+
+        $results = collect($chats)->map(function ($chat) use ($operators) {
+            $ts = Carbon::parse($chat->timestamp);
+
+            $durasiLabel = '-';
+            $durasiJam = 0;
+            if ($chat->replied_at) {
+                $responded = Carbon::parse($chat->replied_at);
+                $durasi = $ts->diffInSeconds($responded);
+                $durasiLabel = $this->formatDuration($durasi);
+                $durasiJam = round($durasi / 3600, 1);
+            }
+
+            return [
+                'id_transaksi'       => $chat->id,
+                'durasi_layanan'     => $durasiLabel,
+                'durasi_jam'         => $durasiJam,
+                'operator'           => $operators->get($chat->user_id) ?: '-',
+                'judul_konsultasi'   => $chat->message ? substr($chat->message, 0, 100) : '-',
+                'tanggal_transaksi'  => $ts->format('Y-m-d H:i:s'),
+                'jenis_konsumen'     => $chat->contact_name ?: $chat->contact_number,
+                'contact_number'     => $chat->contact_number,
+                'contact_url'        => url('/chat') . '?contact=' . urlencode($chat->contact_number),
+                'waktu_delegasi_terakhir' => $chat->replied_at ? Carbon::parse($chat->replied_at)->format('Y-m-d H:i:s') : '-',
+                'waktu_respon'       => $chat->response_time_seconds ? $this->formatDuration((int) $chat->response_time_seconds) : '-',
+            ];
+        });
+
+        // Total kontak unik untuk periode penuh
+        $totalAllSql = "SELECT COUNT(*) as total FROM (
+            SELECT contact_number FROM chats WHERE direction = 'inbound' AND DATE(timestamp) BETWEEN '2026-01-01' AND '2026-12-31' GROUP BY contact_number
+        ) sub";
+        $totalAll = (int) (DB::select($totalAllSql)[0]->total ?? 0);
+
+        return response()->json([
+            'success' => true,
+            'data'    => $results->values(),
+            'meta'    => [
+                'current_page' => $page,
+                'last_page'    => $lastPage,
+                'per_page'     => $perPage,
+                'total'        => $total,
+                'total_all'    => $totalAll,
+                'start_date'   => $startDate,
+                'end_date'     => $endDate,
+                'label'        => 'Monitoring Sasaran Mutu (Status Selesai)',
+            ],
+        ]);
+    }
+
+    // ── Download PDF ──────────────────────────────────────────────────────────
+    public function downloadPdf(Request $request): Response
+    {
+        $user = Auth::user();
+        $startDate = $request->input('start_date', '2026-01-01');
+        $endDate   = $request->input('end_date', '2026-12-31');
+        $type      = $request->input('type', 'warning'); // warning | selesai
+
+        $data = $this->gatherExportData($user, $startDate, $endDate, $type);
+
+        $label = $type === 'selesai'
+            ? 'Monitoring Sasaran Mutu (Status Selesai)'
+            : 'Warning Sasaran Mutu ISO';
+
+        $pdf = Pdf::loadView('monitoring.pengawasan-pdf', [
+            'rows'      => $data['rows'],
+            'total'     => $data['total'],
+            'totalAll'  => $data['total_all'],
+            'startDate' => $startDate,
+            'endDate'   => $endDate,
+            'label'     => $label,
+            'user'      => $user,
+            'type'      => $type,
+        ]);
+        $pdf->setPaper('a4', 'landscape');
+
+        $filename = "pengawasan-{$type}-{$startDate}-{$endDate}.pdf";
+        return $pdf->download($filename);
+    }
+
+    // ── Download CSV ──────────────────────────────────────────────────────────
+    public function downloadCsv(Request $request): Response
+    {
+        $user = Auth::user();
+        $startDate = $request->input('start_date', '2026-01-01');
+        $endDate   = $request->input('end_date', '2026-12-31');
+        $type      = $request->input('type', 'warning');
+
+        $data = $this->gatherExportData($user, $startDate, $endDate, $type);
+
+        $headers = [
+            'ID Transaksi', 'Durasi Layanan', 'Durasi (Jam)', 'Operator',
+            'Judul Konsultasi', 'Tanggal Transaksi', 'Jenis Konsumen',
+            'Waktu Delegasi Terakhir', 'Waktu Respon',
+        ];
+
+        $lines = [];
+        $lines[] = implode(',', array_map(fn($h) => $this->csvEscape($h), $headers));
+        foreach ($data['rows'] as $row) {
+            $lines[] = implode(',', [
+                $this->csvEscape($row['id_transaksi']),
+                $this->csvEscape($row['durasi_layanan']),
+                $this->csvEscape((string) $row['durasi_jam']),
+                $this->csvEscape($row['operator']),
+                $this->csvEscape($row['judul_konsultasi']),
+                $this->csvEscape($row['tanggal_transaksi']),
+                $this->csvEscape($row['jenis_konsumen']),
+                $this->csvEscape($row['waktu_delegasi_terakhir']),
+                $this->csvEscape($row['waktu_respon']),
+            ]);
+        }
+
+        $content = implode("\n", $lines);
+        $filename = "pengawasan-{$type}-{$startDate}-{$endDate}.csv";
+
+        return response($content, 200, [
+            'Content-Type'        => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
+    }
+
+    // ── Download Excel ────────────────────────────────────────────────────────
+    public function downloadExcel(Request $request): BinaryFileResponse
+    {
+        $user = Auth::user();
+        $startDate = $request->input('start_date', '2026-01-01');
+        $endDate   = $request->input('end_date', '2026-12-31');
+        $type      = $request->input('type', 'warning');
+
+        $data = $this->gatherExportData($user, $startDate, $endDate, $type);
+
+        $filename = "pengawasan-{$type}-{$startDate}-{$endDate}.xlsx";
+        return Excel::download(
+            new PengawasanExport($data['rows'], $type, $startDate, $endDate),
+            $filename
+        );
+    }
+
+    // ── Shared export data ────────────────────────────────────────────────────
+    private function gatherExportData($user, string $startDate, string $endDate, string $type): array
+    {
+        $isSelesai = $type === 'selesai';
+        $statusOp = $isSelesai ? '=' : '!=';
+
+        $subConditions = ["direction = 'inbound'", "status {$statusOp} 'replied'", "DATE(timestamp) BETWEEN ? AND ?"];
+        $bindings = [$startDate, $endDate];
+
+        if (!$user->isProvinsi()) {
+            $subConditions[] = "wilayah = ?";
+            $bindings[] = $user->wilayah;
+        }
+
+        $subWhere = 'WHERE ' . implode(' AND ', $subConditions);
+
+        $dataSql = "SELECT id, contact_number, contact_name, wilayah,
+                    message, timestamp, user_id, direction, status,
+                    response_time_seconds, replied_at
+            FROM (
+                SELECT c.id, c.contact_number, c.contact_name, c.wilayah,
+                       c.message, c.timestamp, c.user_id, c.direction, c.status,
+                       c.response_time_seconds, c.replied_at,
+                       ROW_NUMBER() OVER (PARTITION BY c.contact_number ORDER BY c.timestamp DESC, c.id DESC) as rn
+                FROM chats c
+                {$subWhere}
+            ) ranked
+            WHERE rn = 1
+            ORDER BY timestamp DESC
+            LIMIT 5000";
+
+        $chats = DB::select($dataSql, $bindings);
+
+        $operatorIds = collect($chats)->pluck('user_id')->filter()->unique();
+        $operators = User::whereIn('id', $operatorIds)->pluck('nama', 'id');
+
+        $rows = collect($chats)->map(function ($chat) use ($operators, $isSelesai) {
+            $ts = Carbon::parse($chat->timestamp);
+
+            $durasiLabel = '-';
+            $durasiJam = 0;
+            if ($isSelesai && $chat->replied_at) {
+                $durasi = $ts->diffInSeconds(Carbon::parse($chat->replied_at));
+                $durasiLabel = $this->formatDuration($durasi);
+                $durasiJam = round($durasi / 3600, 1);
+            } elseif (!$isSelesai) {
+                $pending = $ts->diffInSeconds(now());
+                $durasiLabel = $this->formatDuration($pending);
+                $durasiJam = round($pending / 3600, 1);
+            }
+
+            return [
+                'id_transaksi'       => $chat->id,
+                'durasi_layanan'     => $durasiLabel,
+                'durasi_jam'         => $durasiJam,
+                'operator'           => $operators->get($chat->user_id) ?: '-',
+                'judul_konsultasi'   => $chat->message ? substr($chat->message, 0, 100) : '-',
+                'tanggal_transaksi'  => $ts->format('Y-m-d H:i:s'),
+                'jenis_konsumen'     => $chat->contact_name ?: $chat->contact_number,
+                'contact_number'     => $chat->contact_number,
+                'contact_url'        => url('/chat') . '?contact=' . urlencode($chat->contact_number),
+                'waktu_delegasi_terakhir' => $chat->replied_at ? Carbon::parse($chat->replied_at)->format('Y-m-d H:i:s') : '-',
+                'waktu_respon'       => $chat->response_time_seconds ? $this->formatDuration((int) $chat->response_time_seconds) : '-',
+            ];
+        })->values()->all();
+
+        $totalAllSql = "SELECT COUNT(*) as total FROM (
+            SELECT contact_number FROM chats WHERE direction = 'inbound' AND DATE(timestamp) BETWEEN '2026-01-01' AND '2026-12-31' GROUP BY contact_number
+        ) sub";
+        $totalAll = (int) (DB::select($totalAllSql)[0]->total ?? 0);
+
+        return [
+            'rows'      => $rows,
+            'total'     => count($rows),
+            'total_all' => $totalAll,
+        ];
+    }
+
+    private function csvEscape(string $value): string
+    {
+        if (str_contains($value, ',') || str_contains($value, '"') || str_contains($value, "\n")) {
+            return '"' . str_replace('"', '""', $value) . '"';
+        }
+        return $value;
     }
 }

@@ -188,6 +188,11 @@
                                                 </div>
                                                 <div class="flex-1">
                                                     <p class="text-[10px] font-bold uppercase tracking-wider opacity-70">Voice Message</p>
+                                                    <template x-if="msg.media_url">
+                                                        <audio controls class="w-full mt-2" style="height: 28px;">
+                                                            <source :src="msg.media_url" type="audio/ogg">
+                                                        </audio>
+                                                    </template>
                                                     <template x-if="msg.transcription">
                                                         <p class="text-xs italic mt-1 border-t border-white/20 pt-1" x-text="msg.transcription"></p>
                                                     </template>
@@ -195,8 +200,84 @@
                                             </div>
                                         </template>
 
-                                        {{-- Text --}}
-                                        <template x-if="msg.message_type !== 'audio'">
+                                        {{-- Image --}}
+                                        <template x-if="msg.message_type === 'image'">
+                                            <div>
+                                                <template x-if="msg.media_url">
+                                                    <div class="overflow-hidden rounded-xl border max-w-[280px]"
+                                                         :class="msg.direction === 'outbound' ? 'border-white/20' : 'border-slate-200'">
+                                                        <img :src="msg.media_url"
+                                                             :alt="'Foto dari ' + (msg.direction === 'inbound' ? (activeInfo.contact_name || 'Masyarakat') : 'Petugas')"
+                                                             class="w-full h-auto cursor-pointer hover:opacity-90 transition block"
+                                                             @click="window.open(msg.media_url, '_blank')"
+                                                             loading="lazy">
+                                                    </div>
+                                                </template>
+                                                <template x-if="!msg.media_url">
+                                                    <div class="flex items-center gap-2 py-2">
+                                                        <span class="text-lg">🖼️</span>
+                                                        <span class="text-xs opacity-70">Foto</span>
+                                                    </div>
+                                                </template>
+                                                <template x-if="msg.message && msg.message !== '[Foto]'">
+                                                    <p class="text-xs leading-relaxed whitespace-pre-wrap mt-2" x-text="msg.message"></p>
+                                                </template>
+                                            </div>
+                                        </template>
+
+                                        {{-- Document --}}
+                                        <template x-if="msg.message_type === 'document'">
+                                            <div>
+                                                <template x-if="msg.media_url">
+                                                    <div class="flex items-center gap-2 p-2 rounded-lg mt-1"
+                                                         :class="msg.direction === 'outbound' ? 'bg-white/10' : 'bg-slate-100'">
+                                                        <svg class="w-7 h-7 shrink-0" :class="msg.direction === 'outbound' ? 'text-white' : 'text-red-500'" fill="currentColor" viewBox="0 0 20 20">
+                                                            <path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clip-rule="evenodd"/>
+                                                        </svg>
+                                                        <div class="flex-1 min-w-0">
+                                                            <a :href="msg.media_url" target="_blank" download
+                                                               class="text-xs font-medium hover:underline block truncate"
+                                                               :class="msg.direction === 'outbound' ? 'text-white' : 'text-slate-700'"
+                                                               x-text="msg.media_url.split('/').pop()">
+                                                            </a>
+                                                            <p class="text-[9px] opacity-60">Klik untuk download</p>
+                                                        </div>
+                                                    </div>
+                                                </template>
+                                                <template x-if="msg.message && !msg.message.includes('[Dokumen')">
+                                                    <p class="text-xs leading-relaxed whitespace-pre-wrap mt-2" x-text="msg.message"></p>
+                                                </template>
+                                            </div>
+                                        </template>
+
+                                        {{-- Video --}}
+                                        <template x-if="msg.message_type === 'video'">
+                                            <div>
+                                                <template x-if="msg.media_url">
+                                                    <video controls class="max-w-[260px] rounded-lg shadow-md mt-1">
+                                                        <source :src="msg.media_url" type="video/mp4">
+                                                    </video>
+                                                </template>
+                                                <template x-if="msg.message && msg.message !== '[Video]'">
+                                                    <p class="text-xs leading-relaxed whitespace-pre-wrap mt-2" x-text="msg.message"></p>
+                                                </template>
+                                            </div>
+                                        </template>
+
+                                        {{-- Sticker --}}
+                                        <template x-if="msg.message_type === 'sticker'">
+                                            <div>
+                                                <template x-if="msg.media_url">
+                                                    <img :src="msg.media_url" alt="Stiker" class="w-24 h-24 object-contain">
+                                                </template>
+                                                <template x-if="!msg.media_url">
+                                                    <p class="text-lg">🎭 [Stiker]</p>
+                                                </template>
+                                            </div>
+                                        </template>
+
+                                        {{-- Text (fallback) --}}
+                                        <template x-if="!msg.message_type || msg.message_type === 'text'">
                                             <div x-data="{ expanded: false, longText: (msg.message || '').length > 300 }">
                                                 <p class="text-xs leading-relaxed whitespace-pre-wrap" 
                                                    :class="longText && !expanded ? 'line-clamp-[10]' : ''"
@@ -323,6 +404,7 @@ function chatDoc() {
         sentiment: 'all',
         search: '',
         meta: { current_page: 1, last_page: 1, total: 0 },
+        initialContact: new URLSearchParams(window.location.search).get('contact'),
 
         // State thread
         activeContact: null,
@@ -482,6 +564,12 @@ function chatDoc() {
                 const d  = await r.json();
                 this.conversations = d.data || [];
                 this.meta = { current_page: d.current_page || 1, last_page: d.last_page || 1, total: d.total || 0 };
+                if (this.initialContact) {
+                    const target = this.conversations.find(item => item.contact_number === this.initialContact)
+                        || { contact_number: this.initialContact, contact_name: this.initialContact };
+                    this.initialContact = null;
+                    this.openContact(target);
+                }
             } catch (e) {
                 toast('Gagal memuat daftar percakapan', 'error');
             } finally {

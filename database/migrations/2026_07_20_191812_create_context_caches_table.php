@@ -8,6 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('context_caches')) {
+            return;
+        }
+
         Schema::create('context_caches', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->string('question_hash', 32)->index();

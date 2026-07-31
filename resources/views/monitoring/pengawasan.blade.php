@@ -9,12 +9,41 @@
             <h1 class="text-lg font-bold text-slate-800">Pengawasan</h1>
             <p class="text-[11px] sm:text-sm text-slate-500">Pantau chat 24/7 dengan label jam layanan</p>
         </div>
-        <button @click="load()" class="btn btn-outline btn-sm text-xs">
-            <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4" :class="{ 'animate-spin': loading }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-            </svg>
-            Refresh
-        </button>
+        <div class="flex gap-2">
+            <div class="relative" x-data="{ exportOpen: false }">
+                <button @click="exportOpen = !exportOpen" class="btn btn-primary btn-sm text-xs">
+                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    Export
+                </button>
+                <div x-show="exportOpen" @click.outside="exportOpen = false"
+                     class="absolute right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-50 min-w-[180px]">
+                    <div class="px-3 py-2 border-b border-slate-100">
+                        <select x-model="exportType" class="select select-xs w-full bg-white border-slate-200 text-xs">
+                            <option value="warning">Warning ISO</option>
+                            <option value="selesai">Monitoring Selesai</option>
+                        </select>
+                    </div>
+                    <a :href="'/api/monitoring/pengawasan/pdf?type=' + exportType + '&start_date=' + konsultStart + '&end_date=' + konsultEnd"
+                       class="block px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2" target="_blank">
+                        <span class="text-red-500">PDF</span>
+                    </a>
+                    <a :href="'/api/monitoring/pengawasan/csv?type=' + exportType + '&start_date=' + konsultStart + '&end_date=' + konsultEnd"
+                       class="block px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2">
+                        <span class="text-green-600">CSV</span>
+                    </a>
+                    <a :href="'/api/monitoring/pengawasan/excel?type=' + exportType + '&start_date=' + konsultStart + '&end_date=' + konsultEnd"
+                       class="block px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2">
+                        <span class="text-emerald-600">Excel (XLSX)</span>
+                    </a>
+                </div>
+            </div>
+            <button @click="load()" class="btn btn-outline btn-sm text-xs">
+                <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4" :class="{ 'animate-spin': loading }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                </svg>
+                Refresh
+            </button>
+        </div>
     </div>
 
     <div class="card p-3 sm:p-4 mb-4 sm:mb-5">
@@ -167,6 +196,155 @@
         </template>
     </div>
 
+    {{-- Daftar Konsultasi --}}
+    <div class="mt-6 sm:mt-8">
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 mb-3">
+            <h2 class="text-base font-bold text-slate-800">Daftar Konsultasi</h2>
+        </div>
+
+        {{-- Tabel 1: Warning Sasaran Mutu ISO --}}
+        <div class="card p-3 sm:p-4 mb-4">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-sm font-semibold text-orange-700">Warning Sasaran Mutu ISO</h3>
+                <span class="text-[10px] text-slate-400">Belum direspon</span>
+            </div>
+
+            <template x-if="konsultWarning.summary">
+                <div class="text-xs text-slate-500 mb-3 bg-orange-50 border border-orange-200 rounded px-3 py-2">
+                    Jumlah seluruh transaksi (k) <span class="font-bold text-orange-700" x-text="konsultWarning.summary.total_all.toLocaleString()"></span>
+                    dari rentang tgl permintaan <span class="font-semibold" x-text="konsultStart"></span> dan <span class="font-semibold" x-text="konsultEnd"></span>
+                    = <span class="font-bold text-orange-700" x-text="konsultWarning.summary.total.toLocaleString()"></span>
+                </div>
+            </template>
+
+            <div class="overflow-x-auto">
+                <table class="table table-sm w-full text-[10px]">
+                    <thead class="bg-orange-50 text-[9px] uppercase tracking-wider text-slate-500">
+                        <tr>
+                            <th class="px-2 py-2 text-left">ID Transaksi</th>
+                            <th class="px-2 py-2 text-left">Durasi Layanan</th>
+                            <th class="px-2 py-2 text-right">Durasi (Jam)</th>
+                            <th class="px-2 py-2 text-left">Operator</th>
+                            <th class="px-2 py-2 text-left">Judul Konsultasi</th>
+                            <th class="px-2 py-2 text-left">Tanggal Transaksi</th>
+                            <th class="px-2 py-2 text-left">Jenis Konsumen</th>
+                            <th class="px-2 py-2 text-left">Waktu Delegasi Terakhir</th>
+                            <th class="px-2 py-2 text-left">Waktu Respon</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <template x-for="(row, i) in konsultWarning.rows" :key="row.contact_number || row.id_transaksi">
+                            <tr @click="openChatDocumentation(row)" class="hover:bg-orange-50/50 cursor-pointer" title="Klik untuk membuka Dokumentasi Chat">
+                                <td class="px-2 py-1.5 font-mono text-[9px]" x-text="row.id_transaksi.substring(0, 8) + '...'"></td>
+                                <td class="px-2 py-1.5 whitespace-nowrap" x-text="row.durasi_layanan"></td>
+                                <td class="px-2 py-1.5 text-right font-mono" x-text="row.durasi_jam"></td>
+                                <td class="px-2 py-1.5" x-text="row.operator"></td>
+                                <td class="px-2 py-1.5 max-w-[200px] truncate" x-text="row.judul_konsultasi" :title="row.judul_konsultasi"></td>
+                                <td class="px-2 py-1.5 whitespace-nowrap" x-text="row.tanggal_transaksi"></td>
+                                <td class="px-2 py-1.5" x-text="row.jenis_konsumen"></td>
+                                <td class="px-2 py-1.5 whitespace-nowrap" x-text="row.waktu_delegasi_terakhir"></td>
+                                <td class="px-2 py-1.5 whitespace-nowrap" x-text="row.waktu_respon"></td>
+                            </tr>
+                        </template>
+                        <template x-if="!konsultWarning.rows.length">
+                            <tr>
+                                <td colspan="9" class="px-2 py-6 text-center text-slate-400">
+                                    <template x-if="konsultWarning.loading"><span>Memuat data...</span></template>
+                                    <template x-if="!konsultWarning.loading"><span>Tidak ada data warning untuk periode ini</span></template>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+
+            <template x-if="konsultWarning.lastPage > 1">
+                <div class="flex items-center justify-between px-1 py-2 border-t border-slate-100 mt-2">
+                    <div class="text-[10px] text-slate-400">
+                        Halaman <span x-text="konsultWarning.currentPage"></span> dari <span x-text="konsultWarning.lastPage"></span>
+                    </div>
+                    <div class="flex gap-1">
+                        <button @click="konsultWarningGoTo(konsultWarning.currentPage - 1)" :disabled="konsultWarning.currentPage <= 1"
+                                class="btn btn-outline btn-xs" :class="konsultWarning.currentPage <= 1 ? 'opacity-40' : ''">Sebelumnya</button>
+                        <button @click="konsultWarningGoTo(konsultWarning.currentPage + 1)" :disabled="konsultWarning.currentPage >= konsultWarning.lastPage"
+                                class="btn btn-outline btn-xs" :class="konsultWarning.currentPage >= konsultWarning.lastPage ? 'opacity-40' : ''">Selanjutnya</button>
+                    </div>
+                </div>
+            </template>
+        </div>
+
+        {{-- Tabel 2: Monitoring Sasaran Mutu (Status Selesai) --}}
+        <div class="card p-3 sm:p-4 mb-4">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-sm font-semibold text-green-700">Monitoring Sasaran Mutu (Status Selesai)</h3>
+                <span class="text-[10px] text-slate-400">Sudah direspon</span>
+            </div>
+
+            <template x-if="konsultSelesai.summary">
+                <div class="text-xs text-slate-500 mb-3 bg-green-50 border border-green-200 rounded px-3 py-2">
+                    Jumlah seluruh transaksi (k) <span class="font-bold text-green-700" x-text="konsultSelesai.summary.total_all.toLocaleString()"></span>
+                    dari rentang tgl permintaan <span class="font-semibold" x-text="konsultStart"></span> dan <span class="font-semibold" x-text="konsultEnd"></span>
+                    = <span class="font-bold text-green-700" x-text="konsultSelesai.summary.total.toLocaleString()"></span>
+                </div>
+            </template>
+
+            <div class="overflow-x-auto">
+                <table class="table table-sm w-full text-[10px]">
+                    <thead class="bg-green-50 text-[9px] uppercase tracking-wider text-slate-500">
+                        <tr>
+                            <th class="px-2 py-2 text-left">ID Transaksi</th>
+                            <th class="px-2 py-2 text-left">Durasi Layanan</th>
+                            <th class="px-2 py-2 text-right">Durasi (Jam)</th>
+                            <th class="px-2 py-2 text-left">Operator</th>
+                            <th class="px-2 py-2 text-left">Judul Konsultasi</th>
+                            <th class="px-2 py-2 text-left">Tanggal Transaksi</th>
+                            <th class="px-2 py-2 text-left">Jenis Konsumen</th>
+                            <th class="px-2 py-2 text-left">Waktu Delegasi Terakhir</th>
+                            <th class="px-2 py-2 text-left">Waktu Respon</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <template x-for="(row, i) in konsultSelesai.rows" :key="row.contact_number || row.id_transaksi">
+                            <tr @click="openChatDocumentation(row)" class="hover:bg-green-50/50 cursor-pointer" title="Klik untuk membuka Dokumentasi Chat">
+                                <td class="px-2 py-1.5 font-mono text-[9px]" x-text="row.id_transaksi.substring(0, 8) + '...'"></td>
+                                <td class="px-2 py-1.5 whitespace-nowrap" x-text="row.durasi_layanan"></td>
+                                <td class="px-2 py-1.5 text-right font-mono" x-text="row.durasi_jam"></td>
+                                <td class="px-2 py-1.5" x-text="row.operator"></td>
+                                <td class="px-2 py-1.5 max-w-[200px] truncate" x-text="row.judul_konsultasi" :title="row.judul_konsultasi"></td>
+                                <td class="px-2 py-1.5 whitespace-nowrap" x-text="row.tanggal_transaksi"></td>
+                                <td class="px-2 py-1.5" x-text="row.jenis_konsumen"></td>
+                                <td class="px-2 py-1.5 whitespace-nowrap" x-text="row.waktu_delegasi_terakhir"></td>
+                                <td class="px-2 py-1.5 whitespace-nowrap" x-text="row.waktu_respon"></td>
+                            </tr>
+                        </template>
+                        <template x-if="!konsultSelesai.rows.length">
+                            <tr>
+                                <td colspan="9" class="px-2 py-6 text-center text-slate-400">
+                                    <template x-if="konsultSelesai.loading"><span>Memuat data...</span></template>
+                                    <template x-if="!konsultSelesai.loading"><span>Tidak ada data selesai untuk periode ini</span></template>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+
+            <template x-if="konsultSelesai.lastPage > 1">
+                <div class="flex items-center justify-between px-1 py-2 border-t border-slate-100 mt-2">
+                    <div class="text-[10px] text-slate-400">
+                        Halaman <span x-text="konsultSelesai.currentPage"></span> dari <span x-text="konsultSelesai.lastPage"></span>
+                    </div>
+                    <div class="flex gap-1">
+                        <button @click="konsultSelesaiGoTo(konsultSelesai.currentPage - 1)" :disabled="konsultSelesai.currentPage <= 1"
+                                class="btn btn-outline btn-xs" :class="konsultSelesai.currentPage <= 1 ? 'opacity-40' : ''">Sebelumnya</button>
+                        <button @click="konsultSelesaiGoTo(konsultSelesai.currentPage + 1)" :disabled="konsultSelesai.currentPage >= konsultSelesai.lastPage"
+                                class="btn btn-outline btn-xs" :class="konsultSelesai.currentPage >= konsultSelesai.lastPage ? 'opacity-40' : ''">Selanjutnya</button>
+                    </div>
+                </div>
+            </template>
+        </div>
+    </div>
+
 </div>
 @endsection
 
@@ -194,10 +372,31 @@ function pengawasanPage() {
             { value: 'more', label: '>5 hari' },
         ],
 
+        // ── Export ──
+        exportType: 'warning',
+
+        // ── Konsultasi Warning ──
+        konsultStart: '2026-01-01',
+        konsultEnd: '2026-12-31',
+        konsultWarning: {
+            loading: false,
+            rows: [],
+            summary: null,
+            currentPage: 1,
+            lastPage: 1,
+        },
+        konsultSelesai: {
+            loading: false,
+            rows: [],
+            summary: null,
+            currentPage: 1,
+            lastPage: 1,
+        },
+
         async init() {
             this.startDate = localStorage.getItem('pengawasan_start') || this.startDate;
             this.endDate = localStorage.getItem('pengawasan_end') || this.endDate;
-            await this.load();
+            await Promise.all([this.load(), this.loadKonsultWarning(), this.loadKonsultSelesai()]);
         },
 
         async load() {
@@ -233,7 +432,76 @@ function pengawasanPage() {
             if (page < 1 || page > this.lastPage) return;
             this.currentPage = page;
             this.load();
-        }
+        },
+
+        // ── Konsultasi Warning ──
+        async loadKonsultWarning() {
+            this.konsultWarning.loading = true;
+            try {
+                const params = new URLSearchParams({
+                    start_date: this.konsultStart,
+                    end_date: this.konsultEnd,
+                    page: this.konsultWarning.currentPage,
+                    per_page: 50
+                });
+                if (this.wilayah) params.set('wilayah', this.wilayah);
+                const r = await apiFetch('/api/monitoring/pengawasan/konsultasi-warning?' + params.toString());
+                const d = await r.json();
+                if (d.success) {
+                    this.konsultWarning.rows = d.data;
+                    this.konsultWarning.summary = d.meta;
+                    this.konsultWarning.currentPage = d.meta.current_page;
+                    this.konsultWarning.lastPage = d.meta.last_page;
+                }
+            } catch (e) {
+                console.error('Konsultasi warning error:', e);
+            } finally {
+                this.konsultWarning.loading = false;
+            }
+        },
+
+        konsultWarningGoTo(page) {
+            if (page < 1 || page > this.konsultWarning.lastPage) return;
+            this.konsultWarning.currentPage = page;
+            this.loadKonsultWarning();
+        },
+
+        // ── Konsultasi Selesai ──
+        async loadKonsultSelesai() {
+            this.konsultSelesai.loading = true;
+            try {
+                const params = new URLSearchParams({
+                    start_date: this.konsultStart,
+                    end_date: this.konsultEnd,
+                    page: this.konsultSelesai.currentPage,
+                    per_page: 50
+                });
+                if (this.wilayah) params.set('wilayah', this.wilayah);
+                const r = await apiFetch('/api/monitoring/pengawasan/konsultasi-selesai?' + params.toString());
+                const d = await r.json();
+                if (d.success) {
+                    this.konsultSelesai.rows = d.data;
+                    this.konsultSelesai.summary = d.meta;
+                    this.konsultSelesai.currentPage = d.meta.current_page;
+                    this.konsultSelesai.lastPage = d.meta.last_page;
+                }
+            } catch (e) {
+                console.error('Konsultasi selesai error:', e);
+            } finally {
+                this.konsultSelesai.loading = false;
+            }
+        },
+
+        konsultSelesaiGoTo(page) {
+            if (page < 1 || page > this.konsultSelesai.lastPage) return;
+            this.konsultSelesai.currentPage = page;
+            this.loadKonsultSelesai();
+        },
+
+        openChatDocumentation(row) {
+            if (!row.contact_number) return;
+            window.location.href = '/chat?contact=' + encodeURIComponent(row.contact_number);
+        },
     };
 }
 </script>

@@ -8,6 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('answer_feedback')) {
+            return;
+        }
+
         Schema::create('answer_feedback', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->uuid('chat_id')->nullable()->index();
