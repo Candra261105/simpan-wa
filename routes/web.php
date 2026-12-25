@@ -22,7 +22,7 @@ Route::get('/login', [
 Route::post('/login', [
     LoginController::class,
     'login'
-])->name('login.post');
+])->middleware('throttle:10,1')->name('login.post');
 
 /*
 |--------------------------------------------------------------------------

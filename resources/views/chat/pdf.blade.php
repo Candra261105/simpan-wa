@@ -156,7 +156,7 @@
 </div>
 
 <div class="footer">
-    Dokumen ini merupakan arsip resmi layanan PST BPS Babel &bull; Dicetak {{ $exportDate }}
+    Dokumen ini merupakan arsip resmi layanan PST BPS Provinsi Kepulauan Bangka Belitung &bull; Dicetak {{ $exportDate }}
 </div>
 
 </body>

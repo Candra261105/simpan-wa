@@ -13,13 +13,19 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->seedAdminUsers();
+        $password = env('SEED_ADMIN_PASSWORD');
+        if (!$password || $password === 'changeme' || strlen($password) < 12) {
+            $this->command?->error('Set SEED_ADMIN_PASSWORD (minimal 12 karakter) di .env sebelum seeding.');
+            return;
+        }
+
+        $this->seedAdminUsers($password);
 
         $this->command->info('Database seeding completed.');
-        $this->command->info('Default password semua admin: admin12345');
+        
     }
 
-    private function seedAdminUsers(): void
+    private function seedAdminUsers(string $password): void
     {
         $rows = [
             ['Administrator Provinsi', 'admin_provinsi', 'admin_provinsi', 'provinsi', WilayahCatalog::PROVINSI],
@@ -39,7 +45,7 @@ class DatabaseSeeder extends Seeder
                 ['username' => $username],
                 [
                     'nama' => $nama,
-                    'password' => Hash::make('admin12345'),
+                    'password' => Hash::make($password),
                     'role' => $role,
                     'level' => $level,
                     'wilayah' => $wilayah,

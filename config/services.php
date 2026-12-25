@@ -54,7 +54,7 @@ return [
     // ── WhatsApp Sidecar ───────────────────────────────────────
     'wa_sidecar' => [
         'url'    => env('WA_SIDECAR_URL', 'http://127.0.0.1:3001'),
-        'secret' => env('WA_SECRET', 'cortex_wa_secret_2024'),
+        'secret' => env('WA_SECRET'),
     ],
 
     // ── Notifikasi Polling ─────────────────────────────────────

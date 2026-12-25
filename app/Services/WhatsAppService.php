@@ -13,7 +13,7 @@ class WhatsAppService
     public function __construct()
     {
         $this->sidecarUrl = config('services.wa_sidecar.url', 'http://127.0.0.1:3001');
-        $this->secret     = config('services.wa_sidecar.secret', 'cortex_wa_secret_2024');
+        $this->secret     = (string) config('services.wa_sidecar.secret');
     }
 
     /**

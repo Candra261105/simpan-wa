@@ -1,6 +1,8 @@
 /node_modules
 /vendor
 .env
+.env.*
+!.env.example
 .DS_Store
 Thumbs.db
 /storage/framework/cache/data/*
@@ -24,7 +26,8 @@ yarn-error.log
 /.vscode
 /wa-sidecar/sessions/
 /wa-sidecar/node_modules/
-/wa-sidecar/logs/
+/wa-sidecar/logs/*
+!/wa-sidecar/logs/.gitkeep
 /wa-sidecar/.wwebjs_cache/
 nul
 *.sql.gz

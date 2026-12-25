@@ -45,7 +45,7 @@
             <img src="/logo.png" alt="BPS">
         </div>
         <div class="sidebar-brand-text">
-            <strong>SIMPAN-WA</strong>
+            <strong>Cortex PST</strong>
             <span>BPS Bangka Belitung</span>
         </div>
     </div>

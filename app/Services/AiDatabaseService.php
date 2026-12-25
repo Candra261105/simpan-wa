@@ -374,11 +374,11 @@ class AiDatabaseService
     }
 
     /**
-     * Build feature overview — describes all SIMPAN-WA features.
+     * Build feature overview — describes all Cortex PST features.
      */
     private function buildFeatureOverview(User $user): string
     {
-        return "FITUR SISTEM SIMPAN-WA:\n"
+        return "FITUR SISTEM Cortex PST:\n"
             . "- Dashboard: ringkasan real-time (total chat, kontak unik, sentimen, voice, response time, tren per minggu, chat terbanyak, evaluasi AI). Bisa filter periode dan wilayah.\n"
             . "- Dokumentasi Chat: arsip percakapan dengan filter (wilayah, status, sentimen, tanggal, kontak). Lihat thread percakapan, balas pesan, replay otomatis, saran AI dari Knowledge Base, kirim TTS.\n"
             . "- Balas Suara (TTS): transkripsi pesan audio, lihat jawaban yang direkomendasikan, kirim balasan otomatis melalui TTS (text-to-speech) ke WhatsApp.\n"

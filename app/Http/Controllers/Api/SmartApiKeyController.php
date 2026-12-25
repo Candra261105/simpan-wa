@@ -404,7 +404,7 @@ class SmartApiKeyController extends Controller
         if ($provider === 'openrouter') {
             $request = $request->withHeaders([
                 'HTTP-Referer' => config('app.url', 'http://localhost'),
-                'X-Title' => 'SIMPAN-WA BPS',
+                'X-Title' => 'Cortex PST BPS',
             ]);
         }
 

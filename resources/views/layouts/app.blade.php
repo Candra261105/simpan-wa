@@ -4,12 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <meta name="description" content="SIMPAN-WA adalah sistem ringkasan percakapan WhatsApp berbasis AI untuk BPS Provinsi Kepulauan Bangka Belitung.">
+    <meta name="description" content="Cortex PST adalah sistem pengelolaan percakapan WhatsApp dan asistensi AI untuk Pelayanan Statistik Terpadu BPS Provinsi Kepulauan Bangka Belitung.">
     <meta name="theme-color" content="#1c2434">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
 
-    <title>SIMPAN-WA | BPS Provinsi Kepulauan Bangka Belitung</title>
+    <title>Cortex PST | BPS Provinsi Kepulauan Bangka Belitung</title>
 
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="{{ asset('logo.png') }}">
@@ -104,7 +104,7 @@
     <footer class="px-3 sm:px-6 md:px-8 py-3 sm:py-4 border-t border-border bg-surface">
         <div class="flex flex-col sm:flex-row justify-between items-center gap-2 sm:gap-3 text-[10px] sm:text-xs text-text-muted">
             <p class="text-center sm:text-left">
-                © 2026 <strong class="text-text-title">SIMPAN-WA</strong> — BPS Babel
+                © 2026 <strong class="text-text-title">Cortex PST</strong> — BPS Provinsi Kepulauan Bangka Belitung
             </p>
             <div class="flex items-center gap-3 sm:gap-4">
                 <a href="#" class="text-brand hover:underline font-medium">Dokumentasi</a>

@@ -204,7 +204,6 @@ Route::middleware(['auth', 'active'])->group(function () {
     // ── Analisis — Admin + Koordinator saja ───────────────────────────────────
     Route::middleware('role:admin_provinsi,koordinator_provinsi,admin_kabkota,koordinator_kabkota')->group(function () {
         Route::get('/analisis/sentiment',          [AnalisisController::class, 'sentiment']);
-        Route::get('/analisis/repeated-questions', [FaqController::class, 'index']); // Legacy, keep if still used
         Route::get('/analisis/faq',                [AnalisisController::class, 'faqAnalysis']);
         Route::post('/analisis/faq/cluster',       [AnalisisController::class, 'runFaqClustering'])->middleware('throttle:10,1');
         Route::get('/analisis/handover-logs',      [AnalisisController::class, 'handoverLogs']);

@@ -41,8 +41,8 @@ app.use(helmet({
 
 // ── CORS ───────────────────────────────────────────────────────
 const allowedOrigins = [
-    process.env.LARAVEL_APP_URL || 'http://cortex-pst.test',
-    'http://cortex-pst.test',
+    process.env.LARAVEL_APP_URL || 'http://localhost',
+    'http://localhost',
     'http://localhost',
     'http://localhost',
 ];
@@ -135,7 +135,7 @@ async function start() {
         logger.info(`✅ WA Sidecar berjalan di http://127.0.0.1:${PORT}`);
         logger.info(`   Env     : ${NODE_ENV}`);
         logger.info(`   DB      : ${dbOk ? '✅ Terhubung' : '❌ Tidak terhubung'}`);
-        logger.info(`   Webhook : ${process.env.LARAVEL_WEBHOOK_URL || 'http://cortex-pst.test/api/wa/incoming'}`);
+        logger.info(`   Webhook : ${process.env.LARAVEL_WEBHOOK_URL || 'http://localhost/api/wa/incoming'}`);
         logger.info(`   Node.js : ${process.version}`);
         logger.info('─────────────────────────────────────────────────────');
         logger.info('📋 Endpoint tersedia:');

@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#3c50e0">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <title>Masuk — SIMPAN-WA | BPS Bangka Belitung</title>
+    <title>Masuk — Cortex PST | BPS Provinsi Kepulauan Bangka Belitung</title>
     
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="{{ asset('logo.png') }}">
@@ -409,7 +409,7 @@
                         <img src="{{ asset('logo.png') }}" alt="BPS Logo">
                     </div>
                     <div class="login-brand-text">
-                        <strong>SIMPAN-WA</strong>
+                        <strong>Cortex PST</strong>
                         <span>BPS Bangka Belitung</span>
                     </div>
                 </div>
@@ -497,7 +497,7 @@
         <div class="deco-dot deco-dot-5"></div>
 
         <div class="login-right-content">
-            <img src="{{ asset('login.png') }}" alt="SIMPAN-WA Illustration" loading="eager">
+            <img src="{{ asset('login.png') }}" alt="Ilustrasi Cortex PST" loading="eager">
             <div class="login-right-text">
                 <h2>Dokumentasi Percakapan Terpusat</h2>
                 <p>Kelola, pantau, dan analisis seluruh percakapan WhatsApp masyarakat dalam satu sistem terintegrasi.</p>
