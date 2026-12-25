@@ -104,8 +104,8 @@ Lihat [SECURITY.md](SECURITY.md) untuk detail pelaporan kerentanan.
 
 ## Kontributor
 
-- **Arnzl** (`arzatrpl@gmail.com`) — pengembang awal.
-- **Candra261105** — maintainer repositori.
+- **Candra261105** — pengembang dan maintainer repositori.
+- **Arnzl** — meminjamkan komputer dan akun untuk pengerjaan awal (bukan kontributor kode).
 
 ## Lisensi dan identitas
 
