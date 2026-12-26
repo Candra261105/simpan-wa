@@ -6,6 +6,7 @@ use App\Casts\DeterministicEncrypted;
 use App\Casts\EncryptedPii;
 use App\Exports\PengawasanExport;
 use App\Http\Controllers\Controller;
+use App\Models\Chat;
 use App\Models\User;
 use App\Support\ChatSearchIndex;
 use App\Support\PhoneNumber;
@@ -55,13 +56,14 @@ class PengawasanController extends Controller
         $perPage = (int) $request->input('per_page', 50);
         $page = max(1, (int) $request->input('page', 1));
 
-        $conditions = ['DATE(timestamp) BETWEEN ? AND ?'];
+        $conditions = ['deleted_at IS NULL', 'DATE(timestamp) BETWEEN ? AND ?'];
         $bindings = [$startDate, $endDate];
 
         if ($search) {
             $this->appendSearchCondition($conditions, $bindings, $search);
         }
 
+        $wilayah = $user->isProvinsi() ? $wilayah : $user->wilayah;
         if ($wilayah) {
             $conditions[] = 'wilayah = ?';
             $bindings[] = $wilayah;
@@ -97,10 +99,11 @@ class PengawasanController extends Controller
                     c.response_time_seconds, c.replied_at
             FROM chats c
             INNER JOIN (
-                SELECT contact_number, MAX(timestamp) as max_ts
+                SELECT wilayah, contact_number, MAX(timestamp) as max_ts
                 FROM chats {$whereSql}
-                GROUP BY contact_number
-            ) latest ON c.contact_number = latest.contact_number AND c.timestamp = latest.max_ts
+                GROUP BY wilayah, contact_number
+            ) latest ON c.wilayah = latest.wilayah AND c.contact_number = latest.contact_number AND c.timestamp = latest.max_ts
+            WHERE c.deleted_at IS NULL
             ORDER BY c.timestamp DESC
             LIMIT ? OFFSET ?";
 
@@ -230,13 +233,14 @@ class PengawasanController extends Controller
         $page = max(1, (int) $request->input('page', 1));
 
         // ── Kondisi ──
-        $subConditions = ["direction = 'inbound'", "status != 'replied'", 'DATE(timestamp) BETWEEN ? AND ?'];
+        $subConditions = ['deleted_at IS NULL', "direction = 'inbound'", "status != 'replied'", 'DATE(timestamp) BETWEEN ? AND ?'];
         $bindings = [$startDate, $endDate];
 
         if ($search) {
             $this->appendSearchCondition($subConditions, $bindings, $search);
         }
 
+        $wilayah = $user->isProvinsi() ? $wilayah : $user->wilayah;
         if ($wilayah) {
             $subConditions[] = 'wilayah = ?';
             $bindings[] = $wilayah;
@@ -296,10 +300,7 @@ class PengawasanController extends Controller
         });
 
         // Total kontak unik untuk periode penuh
-        $totalAllSql = "SELECT COUNT(*) as total FROM (
-            SELECT contact_number FROM chats WHERE direction = 'inbound' AND DATE(timestamp) BETWEEN '2026-01-01' AND '2026-12-31' GROUP BY contact_number
-        ) sub";
-        $totalAll = (int) (DB::select($totalAllSql)[0]->total ?? 0);
+        $totalAll = $this->totalInboundContacts($user, $startDate, $endDate);
 
         return response()->json([
             'success' => true,
@@ -338,13 +339,14 @@ class PengawasanController extends Controller
         $page = max(1, (int) $request->input('page', 1));
 
         // ── Kondisi ──
-        $subConditions = ["direction = 'inbound'", "status = 'replied'", 'DATE(timestamp) BETWEEN ? AND ?'];
+        $subConditions = ['deleted_at IS NULL', "direction = 'inbound'", "status = 'replied'", 'DATE(timestamp) BETWEEN ? AND ?'];
         $bindings = [$startDate, $endDate];
 
         if ($search) {
             $this->appendSearchCondition($subConditions, $bindings, $search);
         }
 
+        $wilayah = $user->isProvinsi() ? $wilayah : $user->wilayah;
         if ($wilayah) {
             $subConditions[] = 'wilayah = ?';
             $bindings[] = $wilayah;
@@ -410,10 +412,7 @@ class PengawasanController extends Controller
         });
 
         // Total kontak unik untuk periode penuh
-        $totalAllSql = "SELECT COUNT(*) as total FROM (
-            SELECT contact_number FROM chats WHERE direction = 'inbound' AND DATE(timestamp) BETWEEN '2026-01-01' AND '2026-12-31' GROUP BY contact_number
-        ) sub";
-        $totalAll = (int) (DB::select($totalAllSql)[0]->total ?? 0);
+        $totalAll = $this->totalInboundContacts($user, $startDate, $endDate);
 
         return response()->json([
             'success' => true,
@@ -527,7 +526,7 @@ class PengawasanController extends Controller
         $isSelesai = $type === 'selesai';
         $statusOp = $isSelesai ? '=' : '!=';
 
-        $subConditions = ["direction = 'inbound'", "status {$statusOp} 'replied'", 'DATE(timestamp) BETWEEN ? AND ?'];
+        $subConditions = ['deleted_at IS NULL', "direction = 'inbound'", "status {$statusOp} 'replied'", 'DATE(timestamp) BETWEEN ? AND ?'];
         $bindings = [$startDate, $endDate];
 
         if (! $user->isProvinsi()) {
@@ -588,10 +587,7 @@ class PengawasanController extends Controller
             ];
         })->values()->all();
 
-        $totalAllSql = "SELECT COUNT(*) as total FROM (
-            SELECT contact_number FROM chats WHERE direction = 'inbound' AND DATE(timestamp) BETWEEN '2026-01-01' AND '2026-12-31' GROUP BY contact_number
-        ) sub";
-        $totalAll = (int) (DB::select($totalAllSql)[0]->total ?? 0);
+        $totalAll = $this->totalInboundContacts($user, $startDate, $endDate);
 
         return [
             'rows' => $rows,
@@ -643,5 +639,12 @@ class PengawasanController extends Controller
         }
 
         return $value;
+    }
+
+    private function totalInboundContacts(User $user, string $startDate, string $endDate): int
+    {
+        return Chat::forUser($user)->inbound()
+            ->whereDate('timestamp', '>=', $startDate)->whereDate('timestamp', '<=', $endDate)
+            ->distinct()->count('contact_number');
     }
 }

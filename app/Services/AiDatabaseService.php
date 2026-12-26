@@ -1059,6 +1059,7 @@ class AiDatabaseService
 
         $normalizedPhone = PhoneNumber::normalize($phone) ?: $phone;
         $stats = Chat::where('contact_number', $normalizedPhone)
+            ->forUser($user)
             ->select(DB::raw('MAX(wilayah) as wilayah, COUNT(*) as total, SUM(CASE WHEN direction="inbound" THEN 1 ELSE 0 END) as masuk, SUM(CASE WHEN direction="outbound" THEN 1 ELSE 0 END) as keluar, SUM(CASE WHEN message_type="audio" THEN 1 ELSE 0 END) as audio, MIN(timestamp) as pertama, MAX(timestamp) as terakhir'))
             ->first();
 
@@ -1067,6 +1068,7 @@ class AiDatabaseService
         }
 
         $contactName = Chat::where('contact_number', $normalizedPhone)
+            ->forUser($user)
             ->whereNotNull('contact_name')
             ->orderByDesc('timestamp')
             ->value('contact_name');

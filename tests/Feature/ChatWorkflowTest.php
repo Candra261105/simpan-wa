@@ -45,6 +45,7 @@ class ChatWorkflowTest extends TestCase
             }
             $t->boolean('is_auto_replied')->default(false);
             $t->timestamp('replied_at')->nullable();
+            $t->integer('response_time_seconds')->nullable();
             $t->boolean('needs_human')->default(false);
             $t->timestamp('timestamp')->nullable();
             $t->timestamp('escalated_at')->nullable();
@@ -213,6 +214,24 @@ class ChatWorkflowTest extends TestCase
             ->assertOk()->assertJsonPath('total', 17)->assertJsonCount(15, 'data');
         $this->getJson('/api/chats/documentation/list?year='.now()->year.'&page=2')
             ->assertOk()->assertJsonCount(2, 'data');
+    }
+
+    public function test_monitoring_cannot_override_own_region_with_query_parameter(): void
+    {
+        $this->actingAs($this->operator());
+        $this->chat();
+        $this->chat(['wilayah' => 'Belitung', 'contact_number' => '628999999999']);
+        $this->getJson('/api/monitoring/pengawasan?wilayah=Belitung')
+            ->assertOk()->assertJsonPath('meta.total', 1)->assertJsonCount(1, 'data');
+    }
+
+    public function test_main_operator_pages_render_with_real_blade_templates(): void
+    {
+        $this->withoutVite();
+        $this->actingAs($this->operator());
+        foreach (['/chat', '/knowledge', '/settings/templates', '/whatsapp'] as $path) {
+            $this->get($path)->assertOk();
+        }
     }
 
     public function test_media_requires_login_and_region_authorization(): void

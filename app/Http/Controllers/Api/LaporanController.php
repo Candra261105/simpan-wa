@@ -267,6 +267,7 @@ class LaporanController extends Controller
         }
 
         return Chat::query()
+            ->forUser(Auth::user())
             ->where('contact_number', $contactNumber)
             ->whereNotNull('contact_name')
             ->orderByDesc('timestamp')
