@@ -7,22 +7,6 @@ window.cortexCharts = cortexCharts;
 
 Alpine.plugin(Collapse);
 
-// Pertahankan navigasi keyboard di dalam dialog yang sedang terbuka.
-document.addEventListener('keydown', event => {
-    if (event.key !== 'Tab') return;
-    const dialog = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')]
-        .find(el => el.getClientRects().length);
-    if (!dialog) return;
-    const targets = [...dialog.querySelectorAll('button, a[href], input, select, textarea, [tabindex="0"]')]
-        .filter(el => !el.disabled && el.getClientRects().length);
-    const first = targets[0], last = targets[targets.length - 1];
-    if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
-        event.preventDefault(); last?.focus();
-    } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
-        event.preventDefault(); first?.focus();
-    }
-});
-
 // ── Global Toast ───────────────────────────────────────────────
 window.toast = function (message, type = 'info', duration = 3500) {
     const icons = {
@@ -176,33 +160,8 @@ window.sidebarCollapsed = function () {
     return {
         collapsed: localStorage.getItem('sidebar_collapsed') === '1',
         mobileOpen: false,
-        mobileViewport: window.innerWidth < 768,
 
         init() {
-            // Navigasi ponsel memakai overlay, tidak mendorong konten keluar layar.
-            this.$watch('mobileOpen', open => {
-                const main = document.getElementById('main-content');
-                if (main) main.inert = open;
-                document.body.style.overflow = open ? 'hidden' : '';
-                this.$nextTick(() => {
-                    if (open) {
-                        document.querySelector('#sidebar .sidebar-close')?.focus();
-                    } else {
-                        document.getElementById('mobile-menu-toggle')?.focus();
-                    }
-                });
-            });
-            document.getElementById('sidebar')?.addEventListener('keydown', event => {
-                if (!this.mobileOpen || event.key !== 'Tab') return;
-                const targets = [...document.querySelectorAll('#sidebar a[href], #sidebar button')]
-                    .filter(el => el.getClientRects().length && !el.disabled);
-                const first = targets[0], last = targets[targets.length - 1];
-                if (event.shiftKey && document.activeElement === first) {
-                    event.preventDefault(); last?.focus();
-                } else if (!event.shiftKey && document.activeElement === last) {
-                    event.preventDefault(); first?.focus();
-                }
-            });
             // Watch collapsed state for desktop
             this.$watch('collapsed', val => {
                 localStorage.setItem('sidebar_collapsed', val ? '1' : '0');
@@ -219,7 +178,6 @@ window.sidebarCollapsed = function () {
 
             // Close mobile menu on window resize to desktop
             window.addEventListener('resize', () => {
-                this.mobileViewport = window.innerWidth < 768;
                 if (window.innerWidth >= 768) {
                     this.mobileOpen = false;
                 }

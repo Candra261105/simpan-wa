@@ -2,7 +2,23 @@
    analisis.css — Halaman Analisis Lanjutan
    ═══════════════════════════════════════════════════════════ */
 
-/* Warna dan ukuran mengikuti token aplikasi, termasuk tema gelap. */
+:root {
+    --brand:       #3c50e0;
+    --brand-soft:  #eef0fd;
+    --surface:     #ffffff;
+    --surface-2:   #f8fafc;
+    --border:      #e2e8f0;
+    --border-light:#f1f5f9;
+    --text-title:  #1c2434;
+    --text-body:   #637381;
+    --text-muted:  #8d98a7;
+    --success:     #219653;
+    --danger:      #d34053;
+    --warning:     #f5a623;
+    --radius:      8px;
+    --radius-md:   10px;
+    --radius-lg:   14px;
+}
 
 /* ── Tab Bar ───────────────────────────────────────────── */
 .analisis-tabs {
@@ -13,7 +29,7 @@
     border-radius: var(--radius-lg);
     padding: 5px;
     margin-bottom: 20px;
-    box-shadow: none;
+    box-shadow: 0 1px 3px rgba(0,0,0,.06);
     flex-wrap: wrap;
 }
 
@@ -32,9 +48,9 @@
 }
 .analisis-tab:hover { background: var(--surface-2); color: var(--text-title); }
 .analisis-tab.active {
-    background: var(--brand-soft);
-    color: var(--brand);
-    box-shadow: none;
+    background: var(--brand);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(60,80,224,.25);
 }
 
 /* ── AI Info Badge ────────────────────────────────────── */
@@ -42,12 +58,12 @@
     display: flex;
     align-items: flex-start;
     gap: 14px;
-    background: var(--brand-soft);
-    border: 1px solid var(--border);
+    background: linear-gradient(135deg, #eef0fd 0%, #f8faff 100%);
+    border: 1px solid #c7d2fe;
     border-radius: var(--radius-lg);
     padding: 16px 20px;
     margin-bottom: 16px;
-    color: var(--text-title);
+    color: #3730a3;
     font-size: 13.5px;
     line-height: 1.55;
 }

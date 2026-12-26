@@ -8,7 +8,8 @@
         contain: layout style; /* Performance: CSS Containment */
     }
     .provider-card:hover {
-        border-color: var(--brand);
+        transform: translateY(-2px);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
     }
     .provider-card.disabled {
         opacity: 0.6;
@@ -61,13 +62,10 @@
     .smart-key-panel {
         position: relative;
         overflow: hidden;
-        background: var(--surface);
-        border-color: var(--border);
-        border-radius: var(--radius-lg);
-        box-shadow: none;
+        background: linear-gradient(135deg, #ffffff 0%, #f4f8ff 60%, #eef5ff 100%);
     }
     .smart-key-panel::before {
-        content: none;
+        content: '';
         position: absolute;
         inset: -80px auto auto -80px;
         width: 220px;
@@ -77,8 +75,7 @@
         pointer-events: none;
     }
     .smart-key-orb {
-        background: #075985;
-        box-shadow: none;
+        animation: smartFloat 4s ease-in-out infinite;
     }
     @keyframes smartFloat {
         0%, 100% { transform: translateY(0); }
@@ -88,12 +85,12 @@
 @endpush
 
 @section('content')
-<div x-data="aiSettings()" class="max-w-5xl mx-auto space-y-6">
+<div x-data="aiSettings()" x-init="init()" class="max-w-5xl mx-auto space-y-6">
 
     {{-- Header --}}
     <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-            <h1 class="text-2xl font-bold text-slate-800 font-display">Pengaturan AI</h1>
+            <h1 class="text-2xl font-bold text-slate-800 font-display">⚙️ Pengaturan AI</h1>
             <p class="text-sm text-slate-500">Kelola penyedia kecerdasan buatan dan konfigurasi model untuk setiap fitur.</p>
         </div>
         <button @click="refreshAll()" :disabled="refreshing"
@@ -110,19 +107,19 @@
         <div class="relative z-10 grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-5 items-center">
             <div class="flex items-start gap-4">
                 <div class="smart-key-orb w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-glow"
-                     style="color: white;">
-                    @include('partials.icons.shield')
+                     style="background: linear-gradient(135deg, var(--bps), var(--bps-mid)); color: white;">
+                    🔐
                 </div>
                 <div class="min-w-0 flex-1">
-                    <h2 class="text-lg font-bold text-slate-800">Tambahkan penyedia AI</h2>
-                    <p class="text-sm text-slate-500 mt-1">Masukkan kunci API untuk mendeteksi penyedia, memeriksa model, dan menyimpan kunci secara terenkripsi.</p>
+                    <h2 class="text-lg font-bold text-slate-800">Smart Auto-Detect API Key</h2>
+                    <p class="text-sm text-slate-500 mt-1">Paste API Key sekali saja. Sistem otomatis mendeteksi provider, memvalidasi, menarik model, lalu menyimpan key secara terenkripsi.</p>
                     <div class="mt-4 grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3">
                         <input x-model="smartKey"
                                @keydown.enter.prevent="detectApiKey()"
                                :disabled="smartLoading"
                                type="password"
                                class="input bg-white/90"
-                                placeholder="Tempel kunci API di sini…" aria-label="Kunci API penyedia"
+                               placeholder="Paste your API Key here..."
                                autocomplete="off">
                         <div class="flex gap-2">
                             <button @click="detectApiKey()"
@@ -132,11 +129,11 @@
                                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
                                 </svg>
-                                <span x-text="smartLoading ? 'Memeriksa…' : 'Deteksi & Tambahkan'"></span>
+                                <span x-text="smartLoading ? 'Detecting...' : 'Auto-Detect & Add'"></span>
                             </button>
                             <button @click="showManualForm = !showManualForm"
                                     class="btn btn-secondary px-3"
-                                    title="Konfigurasi manual" aria-label="Buka konfigurasi manual">
+                                    title="Manual Configuration">
                                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
                                 </svg>
@@ -151,7 +148,7 @@
                          x-transition:enter-end="opacity-100 transform translate-y-0"
                          class="mt-6 p-5 bg-white/50 border border-blue-100 rounded-xl space-y-4 shadow-inner">
                         <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
-                            <span>Konfigurasi Manual</span>
+                            <span>🛠️ Konfigurasi Manual</span>
                             <span class="text-[10px] font-normal text-slate-500 bg-blue-50 px-2 py-0.5 rounded-full">Anthropic-Compatible</span>
                         </h3>
                         
@@ -313,7 +310,7 @@
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
         <div class="flex items-center justify-between mb-4">
             <div>
-                <h2 class="text-lg font-bold text-slate-800">Penyedia untuk setiap fitur</h2>
+                <h2 class="text-lg font-bold text-slate-800">🎯 Routing per Fitur</h2>
                 <p class="text-xs text-slate-500">Pilih provider yang berbeda untuk setiap jenis tugas AI.</p>
             </div>
             <span class="text-xs text-slate-400 bg-slate-100 px-2 py-1 rounded-full">{{ count(config('ai.use_cases', [])) }} fitur</span>
@@ -329,7 +326,7 @@
                     <select x-model="useCases[useCase]"
                             @change="saveUseCase(useCase, $event.target.value)"
                             class="provider-select text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white min-w-[140px]">
-                        <option value="auto">Otomatis (bawaan)</option>
+                        <option value="auto">🔀 Auto (Default)</option>
                         <template x-for="(p, name) in providers" :key="name">
                             <option :value="name"
                                     :disabled="!p.available"
@@ -343,7 +340,7 @@
 
     {{-- Informasi Sistem --}}
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-        <h2 class="text-lg font-bold text-slate-800 mb-4">Informasi Sistem</h2>
+        <h2 class="text-lg font-bold text-slate-800 mb-4">ℹ️ Informasi Sistem</h2>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div class="space-y-2">
                 <div class="flex justify-between text-sm">
@@ -352,7 +349,7 @@
                 </div>
                 <div class="flex justify-between text-sm">
                     <span class="text-slate-500">Fallback Chain</span>
-                    <span class="text-xs text-slate-600" x-text="fallbackChainLabel"></span>
+                    <span class="text-xs text-slate-600" x-text="(systemInfo.fallback_priority || []).join(' → ')"></span>
                 </div>
             </div>
             <div class="space-y-2">
@@ -378,13 +375,6 @@ function aiSettings() {
         providers: {},
         useCases: {},
         systemInfo: {},
-        get fallbackChainLabel() {
-            const priorities = this.systemInfo.fallback_priority;
-            if (!priorities || typeof priorities !== 'object') return 'Belum diatur';
-            const names = Array.isArray(priorities) ? priorities
-                : Object.entries(priorities).sort((a, b) => Number(a[1]) - Number(b[1])).map(([name]) => name);
-            return names.join(' → ') || 'Belum diatur';
-        },
         openConfig: null,
         refreshing: false,
         smartKey: '',
@@ -402,12 +392,12 @@ function aiSettings() {
         },
 
         useCaseLabels: {
-            'chatbot': 'Asisten petugas',
+            'chatbot': '💬 Chat Bot',
             // 'customer_reply': '📨 Auto Reply WA', // REMOVED - No longer used
-            'analysis': 'Analisis dashboard',
-            'faq_clustering': 'Pengelompokan FAQ',
-            'sentiment': 'Analisis sentimen',
-            'transcription': 'Transkripsi audio',
+            'analysis': '📊 Analisis Dashboard',
+            'faq_clustering': '📋 FAQ Clustering',
+            'sentiment': '❤️ Sentimen Analisis',
+            'transcription': '🎙️ Transkripsi Audio',
             // 'template_select': '📝 Pemilihan Template', // REMOVED - No longer used
         },
 

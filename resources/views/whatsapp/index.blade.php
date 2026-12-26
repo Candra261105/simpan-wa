@@ -2,7 +2,7 @@
 @section('title', 'WhatsApp Wilayah')
 
 @section('content')
-<div x-data="waPage()" class="max-w-xl mx-auto space-y-4">
+<div x-data="waPage()" x-init="init()" class="max-w-xl mx-auto space-y-4">
 
     {{-- Info Wilayah --}}
     <div class="card p-4 mb-4 flex items-center gap-3" style="background: var(--brand-soft); border-color: #c7d2fe;">
@@ -188,28 +188,24 @@
 
     {{-- Error Banner --}}
     <div x-show="errorMsg" x-transition
-         class="connection-alert card p-4 bg-red-50 border border-red-200 flex items-start gap-3" role="alert">
+         class="card p-4 bg-red-50 border border-red-200 flex items-start gap-3">
         <svg class="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
         </svg>
-        <div class="flex-1 min-w-0">
+        <div class="flex-1">
             <p class="text-sm font-semibold text-red-800">Koneksi Gagal</p>
-            <p class="text-sm text-red-700 mt-0.5">Koneksi WhatsApp belum tersedia. Periksa layanan wilayah atau hubungi administrator.</p>
-            <details class="text-xs text-red-700 mt-2">
-                <summary class="cursor-pointer">Detail teknis</summary>
-                <p class="mt-2 break-all" x-text="errorMsg"></p>
-            </details>
+            <p class="text-sm text-red-700 mt-0.5" x-text="errorMsg"></p>
             @if(auth()->user()->isAdmin())
             <button @click="resetSession()" :disabled="actioning"
                     class="mt-3 btn btn-outline btn-sm text-red-600 border-red-300 hover:bg-red-100">
-                <span x-show="!actioning">Reset sesi dan coba lagi</span>
+                <span x-show="!actioning">🔄 Reset Session & Coba Lagi</span>
                 <span x-show="actioning" class="flex items-center gap-2">
                     <span class="spinner spinner-sm"></span> Reset...
                 </span>
             </button>
             @endif
         </div>
-        <button @click="errorMsg=null" class="ml-auto text-red-400 hover:text-red-600 shrink-0" aria-label="Tutup pemberitahuan koneksi">
+        <button @click="errorMsg=null" class="ml-auto text-red-400 hover:text-red-600">
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
             </svg>

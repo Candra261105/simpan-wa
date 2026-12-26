@@ -1,23 +1,16 @@
 @extends('layouts.app')
-@section('title', 'Basis Pengetahuan / FAQ')
+@section('title', 'Knowledge Base & Review FAQ')
 @section('content')
 <div x-data="knowledgeReview()" x-init="load()" class="space-y-4">
-    <div class="page-header">
-        <div class="page-header-left">
-            <h1>Basis pengetahuan dan FAQ</h1>
-            <p>Siapkan jawaban, tinjau isinya, lalu terbitkan untuk digunakan dalam layanan.</p>
-        </div>
-    </div>
     <div class="card p-5">
-        <p class="text-sm"><strong>Sebelum diterbitkan:</strong> periksa kebenaran jawaban dan hapus nama, nomor telepon, serta informasi pribadi.</p>
-        <div class="faq-toolbar">
-            <div><label class="input-label" for="faq-status">Status</label>
-            <select id="faq-status" x-model="status" @change="load()" class="input" aria-label="Status versi FAQ">
+        <h1 class="text-lg font-bold">Knowledge Base &amp; Review FAQ</h1>
+        <p class="text-sm mt-2">Periksa kebenaran jawaban dan hapus nama, nomor telepon, serta informasi pribadi sebelum publikasi.</p>
+        <div class="flex flex-wrap gap-2 mt-4">
+            <select x-model="status" @change="load()" class="input" aria-label="Status versi FAQ">
                 <option value="">Semua status</option><option value="draft">Draf</option>
                 <option value="review">Menunggu review</option><option value="published">Diterbitkan</option><option value="archived">Diarsipkan</option>
-            </select></div>
-            <div><label class="input-label" for="faq-search">Pencarian</label>
-            <input id="faq-search" type="search" x-model="search" @input.debounce.400ms="load()" class="input" placeholder="Pertanyaan atau jawaban" aria-label="Cari FAQ"></div>
+            </select>
+            <input x-model="search" @input.debounce.400ms="load()" class="input" placeholder="Cari pertanyaan atau jawaban" aria-label="Cari FAQ">
             <button @click="editId=null; form={question:'',answer:'',confidence:0.75};showForm=true" class="btn btn-primary">Tambah Draf</button>
             <a href="{{ route('settings.templates') }}" class="btn btn-outline">Template Balasan</a>
         </div>
@@ -34,10 +27,10 @@
     <p x-show="loading" role="status">Memuat versi FAQ…</p>
     <p x-show="!loading && !items.length" class="card p-5">Belum ada versi FAQ sesuai filter.</p>
     <template x-for="item in items" :key="item.id">
-        <article class="card faq-version p-5 space-y-3">
+        <article class="card p-5 space-y-3">
             <div class="flex flex-wrap justify-between gap-2">
                 <h2 class="font-bold" x-text="item.question"></h2>
-                <span class="badge" :data-status="item.status" x-text="labels[item.status] + ' · v' + item.version"></span>
+                <span class="badge" x-text="labels[item.status] + ' · v' + item.version"></span>
             </div>
             <p class="whitespace-pre-wrap text-sm" x-text="item.answer"></p>
             <p class="text-xs" x-text="(item.wilayah || 'Umum') + ' · Keyakinan: ' + (item.confidence ?? 'belum dinilai')"></p>

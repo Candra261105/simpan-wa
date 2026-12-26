@@ -1,9 +1,9 @@
 @extends('layouts.app')
 
-@section('title', 'Asisten AI')
+@section('title', 'Bot Chat AI')
 
 @section('content')
-<div x-data="enterpriseBotChat()" class="assistant-workspace flex gap-4 h-[calc(100vh-140px)] min-h-[500px]">
+<div x-data="enterpriseBotChat()" x-init="init()" class="flex gap-4 h-[calc(100vh-140px)] min-h-[500px]">
 
     {{-- Sidebar sesi --}}
     <aside class="hidden lg:flex flex-col w-72 flex-shrink-0 glass-panel rounded-2xl overflow-hidden animate-fade-in">
@@ -41,13 +41,13 @@
         {{-- Header dengan provider selector --}}
         <div class="px-3 sm:px-5 py-3 sm:py-4 border-b border-white/30 flex items-center justify-between flex-wrap gap-2 sm:gap-3">
             <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-                <div class="user-avatar w-9 h-9 sm:w-11 sm:h-11 rounded-lg flex items-center justify-center flex-shrink-0">
+                <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-gradient-to-br from-purple-500 to-bps-600 flex items-center justify-center shadow-glow flex-shrink-0">
                     <svg class="w-5 h-5 sm:w-6 sm:h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
                     </svg>
                 </div>
                 <div class="min-w-0">
-                    <h2 class="font-bold text-slate-800 text-sm sm:text-base">Asisten AI</h2>
+                    <h2 class="font-bold text-slate-800 text-sm sm:text-base">Bot Chat AI</h2>
                     <p class="text-[10px] sm:text-xs text-slate-500 flex flex-wrap items-center gap-x-1 sm:gap-x-2">
                         <span>Asisten internal</span>
                         <span class="inline-flex items-center gap-1" x-show="aiReady">
@@ -86,7 +86,7 @@
                                     class="w-full text-left px-3 py-2.5 text-sm hover:bg-slate-50 flex items-center justify-between transition-colors"
                                     :class="selectedProvider === 'auto' ? 'bg-bps-50 text-bps-700' : 'text-slate-700'">
                                 <div class="flex items-center gap-2.5">
-                                    <div class="user-avatar w-7 h-7 rounded flex items-center justify-center">
+                                    <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-purple-400 to-bps-500 flex items-center justify-center">
                                         <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
                                         </svg>
@@ -142,7 +142,7 @@
                 <div :class="aiReady ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'"
                      class="px-2 sm:px-3 py-0.5 sm:py-1 rounded-full text-[9px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-2">
                     <span :class="aiReady ? 'bg-green-500 pulse-dot' : 'bg-red-500'" class="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full"></span>
-                    <span class="hidden sm:inline" x-text="aiReady ? 'Tersedia' : 'Belum siap'"></span>
+                    <span class="hidden sm:inline" x-text="aiReady ? 'AI Ready' : 'Offline'"></span>
                 </div>
             </div>
         </div>
@@ -150,7 +150,7 @@
         <div id="chat-scroll" class="flex-1 overflow-y-auto p-3 sm:p-5 space-y-3 sm:space-y-4">
             <template x-if="messages.length === 0 && !loading">
                 <div class="h-full flex flex-col items-center justify-center text-center py-12">
-                    <div class="w-16 h-16 rounded-lg bg-bps-soft flex items-center justify-center mb-6">
+                    <div class="w-24 h-24 rounded-3xl bg-gradient-to-br from-bps-100 to-purple-100 flex items-center justify-center mb-6">
                         <svg class="w-12 h-12 text-bps-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/>
                         </svg>

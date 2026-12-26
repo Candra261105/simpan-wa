@@ -1,23 +1,19 @@
-{{-- Header ruang kerja PST --}}
+{{-- Topbar / Navbar partial — TailAdmin style --}}
 @php
     $user  = auth()->user();
     $title = [
         'dashboard'  => 'Dashboard',
-        'chat'       => 'Inbox WhatsApp',
-        'knowledge'  => 'Basis Pengetahuan / FAQ',
-        'settings.templates' => 'Template Balasan',
-        'monitoring.pengawasan' => 'Pengawasan',
-        'data-explorer' => 'Penelusuran Data',
+        'chat'       => 'Dokumentasi Chat',
         'chat.show'  => 'Detail Percakapan',
         'auto-reply' => 'Respon Otomatis',
         'whatsapp'   => 'WhatsApp',
         'laporan'    => 'Laporan',
         'analisis'   => 'Analisis Lanjutan',
         'faq'        => 'Analisis Lanjutan',
-        'monitoring' => 'Pemantauan',
-        'bot-chat'   => 'Asisten AI',
+        'monitoring' => 'Monitoring',
+        'bot-chat'   => 'Bot Chat AI',
         'tts'        => 'Text-to-Speech',
-        'users'      => 'Manajemen Pengguna',
+        'users'      => 'Manajemen User',
         'roles'      => 'Hak Akses',
         'ai-settings'=> 'Pengaturan AI',
     ][request()->route()->getName()] ?? 'SIMPAN WA';
@@ -25,10 +21,9 @@
 
 {{-- Navbar content inside #top-header wrapper --}}
 {{-- Left side --}}
-<div class="hidden md:flex items-center gap-3 min-w-0 flex-1">
+<div class="hidden md:flex items-center gap-3">
     {{-- Desktop toggle --}}
     <button @click="toggle()"
-            aria-label="Ringkas navigasi" aria-controls="sidebar" :aria-expanded="(!collapsed).toString()"
             class="w-10 h-10 rounded-xl flex items-center justify-center text-[--text-body] hover:bg-[--surface-2] transition-all active:scale-95">
         <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
@@ -36,17 +31,16 @@
     </button>
 
     {{-- Page title --}}
-    <div class="min-w-0">
-        <p class="workspace-label">Ruang kerja pelayanan</p>
-        <p class="text-base text-ink font-semibold truncate">{{ $title }}</p>
+    <div>
+        <h1 class="text-base font-700 text-[--text-title] tracking-tight font-semibold">{{ $title }}</h1>
     </div>
 </div>
 
 {{-- Right side --}}
-<div class="hidden md:flex items-center gap-3 shrink-0">
+<div class="hidden md:flex items-center gap-3">
 
     {{-- WA Status pill --}}
-    @include('partials.theme-toggle')
+    <button type="button" @click="$store.theme.toggle()" class="btn btn-ghost btn-sm" aria-label="Ganti tema terang atau gelap">◐ Tema</button>
     <div id="wa-status-dot"
          class="hidden sm:flex items-center gap-2 px-3 py-2 rounded-xl bg-[--surface-2] border border-[--border] text-xs font-semibold text-[--text-muted] transition-all">
         <span class="w-2 h-2 rounded-full bg-[--border]"></span>
@@ -54,16 +48,16 @@
     </div>
 
     {{-- AI Operations badge --}}
-    <a id="ai-ops-badge" href="{{ route('bot-chat') }}"
+    <div id="ai-ops-badge"
          class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[--surface-2] border border-[--border] text-xs font-semibold text-[--text-muted] transition-all cursor-pointer"
-          title="Lihat aktivitas asisten AI" aria-label="Lihat aktivitas asisten AI">
+         onclick="window.location.href='{{ route('bot-chat') }}'" title="Klik untuk lihat detail">
         <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                   d="M9.75 3.104v5.714a2.25 2.25 0 01-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 014.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0112 15a9.065 9.065 0 00-6.23.693L5 14.5m14.8.8l1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0112 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5"/>
         </svg>
         <span id="ai-ops-count" class="text-[10px]">AI</span>
         <span id="ai-ops-pending" class="hidden w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-    </a>
+    </div>
 
     {{-- Notification bell --}}
     <div id="notif-dot"
@@ -81,13 +75,27 @@
 
     {{-- User menu --}}
     <div class="flex items-center gap-3 pl-3 border-l border-[--border]">
-        <div class="text-right hidden xl:block">
+        <div class="text-right hidden sm:block">
             <div class="text-[13px] font-semibold text-[--text-title] leading-tight">{{ $user->nama }}</div>
             <div class="text-[11px] text-[--text-muted] uppercase tracking-wider font-medium mt-0.5">
                 {{ str_replace('_', ' ', $user->role) }}
             </div>
             @if($user->region_code)
-            <div class="region-chip">
+            <div style="
+                display: inline-flex;
+                align-items: center;
+                gap: 3px;
+                margin-top: 3px;
+                background: rgba(60,80,224,0.08);
+                color: #3c50e0;
+                border: 1px solid rgba(60,80,224,0.18);
+                border-radius: 4px;
+                padding: 1px 6px;
+                font-size: 10px;
+                font-weight: 700;
+                letter-spacing: 0.05em;
+                font-family: monospace;
+            ">
                 <svg style="width:8px;height:8px" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
@@ -96,7 +104,8 @@
             </div>
             @endif
         </div>
-        <div class="user-avatar w-10 h-10 rounded-lg flex items-center justify-center font-bold text-sm">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm text-white shadow-md"
+             style="background: linear-gradient(135deg, var(--brand), var(--brand-light))">
             {{ strtoupper(substr($user->nama, 0, 1)) }}
         </div>
     </div>
