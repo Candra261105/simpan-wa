@@ -1060,7 +1060,7 @@ class AIAgentService
             . "Sebutkan wilayah dalam setiap jawaban yang relevan.";
 
         return "Anda adalah asisten AI cerdas untuk {$userRole} PST {$wilayah}.\n"
-            . "Sistem: Cortex PST (Sistem Informasi Percakapan dan Ringkasan WhatsApp BPS).\n"
+            . "Sistem: SIMPAN WA (Sistem Informasi Percakapan dan Ringkasan WhatsApp BPS).\n"
             . "Waktu: {$currentTime} WIB\n\n"
             . "### PANDUAN FORMAT JAWABAN (WAJIB) ###\n"
             . "1. Jawab dengan teks biasa yang rapi — JANGAN gunakan karakter tabel atau garis panjang.\n"
@@ -1088,16 +1088,16 @@ class AIAgentService
         $user = $context['user'] ?? null;
 
         if ($intent === 'permintaan_tak_wajar') {
-            return "Mohon maaf, saya tidak dapat memproses permintaan tersebut karena di luar kewenangan dan kapasitas sistem Cortex PST. Silakan ajukan pertanyaan terkait data statistik, chat WhatsApp, atau layanan PST BPS lainnya. 😊";
+            return "Mohon maaf, saya tidak dapat memproses permintaan tersebut karena di luar kewenangan dan kapasitas sistem SIMPAN WA. Silakan ajukan pertanyaan terkait data statistik, chat WhatsApp, atau layanan PST BPS lainnya. 😊";
         }
 
         if ($intent === 'greetings') {
             $wilayah = $context['wilayah'] ?? 'BPS';
-            return "Halo! 👋 Saya asisten AI Cortex PST {$wilayah}. Saya siap membantu Anda mengakses data chat, statistik per wilayah, informasi kontak, dan banyak lagi. Silakan tanyakan apa yang Anda butuhkan! 😊";
+            return "Halo! 👋 Saya asisten AI SIMPAN WA {$wilayah}. Saya siap membantu Anda mengakses data chat, statistik per wilayah, informasi kontak, dan banyak lagi. Silakan tanyakan apa yang Anda butuhkan! 😊";
         }
 
         if ($intent === 'help') {
-            return "🤖 Asisten Cortex PST\n\nSaya bisa membantu Anda:\n\n"
+            return "🤖 Asisten SIMPAN WA\n\nSaya bisa membantu Anda:\n\n"
                 . "📊 Statistik Wilayah: Data per wilayah, Statistik Bangka Barat\n"
                 . "💬 Chat dan Pesan: Pesan terbaru, Chat negatif\n"
                 . "👥 Kontak: Kontak paling aktif, Cari nomor 62xxx\n"
@@ -1110,7 +1110,7 @@ class AIAgentService
         if ($intent === 'info_umum' || $intent === 'pertanyaan_umum' || $intent === 'lainnya') {
             $wilayah = $context['wilayah'] ?? 'BPS';
             return "Terima kasih atas pertanyaannya! Saya akan bantu jawab sebaik mungkin. 😊\n\n"
-                . "Saya adalah asisten AI Cortex PST {$wilayah}. Saya memiliki akses ke:\n"
+                . "Saya adalah asisten AI SIMPAN WA {$wilayah}. Saya memiliki akses ke:\n"
                 . "• Data chat WhatsApp dari seluruh wilayah BPS Babel\n"
                 . "• Statistik pesan, kontak, dan performa petugas\n"
                 . "• Informasi eskalasi dan FAQ\n\n"

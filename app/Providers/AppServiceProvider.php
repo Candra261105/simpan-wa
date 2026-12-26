@@ -28,6 +28,21 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(10)->by($request->user()?->id ?: $request->ip());
         });
 
+        // Rate Limiter terkonfigurasi (config/services.php -> rate_limit)
+        RateLimiter::for('login', function (Request $request) {
+            return Limit::perMinute((int) config('services.rate_limit.login', 10))->by($request->ip());
+        });
+
+        RateLimiter::for('api', function (Request $request) {
+            return Limit::perMinute((int) config('services.rate_limit.api', 120))
+                ->by($request->user()?->id ?: $request->ip());
+        });
+
+        RateLimiter::for('wa-send', function (Request $request) {
+            return Limit::perMinute((int) config('services.rate_limit.wa_send', 30))
+                ->by($request->user()?->id ?: $request->ip());
+        });
+
         // Optimasi Database Global
         if (config('app.env') === 'production') {
             DB::connection()->disableQueryLog();

@@ -1,6 +1,6 @@
 {
-    "name": "bps-babel/cortex-pst",
-    "description": "Cortex WhatsApp PST BPS Kepulauan Bangka Belitung",
+    "name": "bps-babel/simpan-wa",
+    "description": "SIMPAN WA - Sistem Informasi Percakapan dan Ringkasan WhatsApp BPS Kepulauan Bangka Belitung",
     "type": "project",
     "require": {
         "php": "^8.2",

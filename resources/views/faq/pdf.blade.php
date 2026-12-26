@@ -43,7 +43,7 @@
 <body>
 
 <div class="header">
-    <h1>Sistem Informasi Cortex PST</h1>
+    <h1>Sistem Informasi SIMPAN WA</h1>
     <p>Laporan Analisis Sentimen & Topik Percakapan (PST)</p>
     <p>Periode: {{ $period }} | Wilayah: {{ $wilayah_filter ?: ($user->wilayah ?? 'Provinsi Babel') }} | Dicetak: {{ $exportDate }}</p>
 </div>
@@ -136,7 +136,7 @@
     @endif
 
     <div class="footer">
-        BPS Provinsi Kepulauan Bangka Belitung | Cortex PST | © 2026
+        BPS Provinsi Kepulauan Bangka Belitung | SIMPAN WA | © 2026
     </div>
 </div>
 

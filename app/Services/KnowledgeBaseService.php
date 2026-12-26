@@ -6,6 +6,7 @@ use App\Helpers\KeywordHelper;
 use App\Models\Chat;
 use App\Models\KnowledgeItem;
 use App\Services\AI\AIProviderManager;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
@@ -47,12 +48,13 @@ class KnowledgeBaseService
                 $sources[] = $inbound->id;
                 $existing->update(['source_chat_ids' => $sources]);
             }
+            $this->bumpCacheVersion();
             return $existing;
         }
 
         $category = $inbound->intent_category ?? $this->detectCategory($question);
 
-        return KnowledgeItem::create([
+        $created = KnowledgeItem::create([
             'question'       => $question,
             'answer'         => $answer,
             'category'       => $category,
@@ -66,6 +68,18 @@ class KnowledgeBaseService
                 'created_from'   => 'auto',
             ],
         ]);
+
+        $this->bumpCacheVersion();
+
+        return $created;
+    }
+
+    /**
+     * Naikkan versi cache pencarian agar hasil lama tidak terpakai setelah ada perubahan data.
+     */
+    private function bumpCacheVersion(): void
+    {
+        Cache::forever('kb:search_version', ((int) Cache::get('kb:search_version', 1)) + 1);
     }
 
     public function batchBuild(int $limit = 100): array
@@ -97,32 +111,37 @@ class KnowledgeBaseService
 
     public function search(string $query, ?string $category = null, ?string $wilayah = null, int $limit = 20): array
     {
-        $q = KnowledgeItem::query();
+        $version  = (int) Cache::get('kb:search_version', 1);
+        $cacheKey = 'kb:search:' . $version . ':' . md5(json_encode([$query, $category, $wilayah, $limit]));
 
-        // Filter hanya item aktif (jika kolom is_active ada)
-        if (Schema::hasColumn('knowledge_items', 'is_active')) {
-            $q->where('is_active', true);
-        }
+        return Cache::remember($cacheKey, 300, function () use ($query, $category, $wilayah, $limit) {
+            $q = KnowledgeItem::query();
 
-        if (!empty($query)) {
-            $q->where(function ($sub) use ($query) {
-                $sub->where('question', 'like', "%{$query}%")
-                    ->orWhere('answer', 'like', "%{$query}%");
-            });
-        }
+            // Filter hanya item aktif (jika kolom is_active ada)
+            if (Schema::hasColumn('knowledge_items', 'is_active')) {
+                $q->where('is_active', true);
+            }
 
-        if ($category) {
-            $q->where('category', $category);
-        }
+            if (!empty($query)) {
+                $q->where(function ($sub) use ($query) {
+                    $sub->where('question', 'like', "%{$query}%")
+                        ->orWhere('answer', 'like', "%{$query}%");
+                });
+            }
 
-        if ($wilayah) {
-            $q->where('wilayah', $wilayah);
-        }
+            if ($category) {
+                $q->where('category', $category);
+            }
 
-        return $q->orderByDesc('frequency')
-            ->limit($limit)
-            ->get()
-            ->toArray();
+            if ($wilayah) {
+                $q->where('wilayah', $wilayah);
+            }
+
+            return $q->orderByDesc('frequency')
+                ->limit($limit)
+                ->get()
+                ->toArray();
+        });
     }
 
     public function getCategories(): array

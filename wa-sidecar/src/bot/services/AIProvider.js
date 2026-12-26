@@ -115,8 +115,8 @@ class AIProvider {
             headers: {
                 'Authorization': `Bearer ${apiKey}`,
                 'Content-Type': 'application/json',
-                'HTTP-Referer': 'https://cortex-pst.test',
-                'X-Title': 'Cortex PST'
+                'HTTP-Referer': 'https://simpan-wa.test',
+                'X-Title': 'SIMPAN WA'
             },
             timeout: 15000
         });

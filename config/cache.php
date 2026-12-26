@@ -27,6 +27,6 @@ return [
         ],
     ],
 
-    'prefix' => env('CACHE_PREFIX', Str::slug(env('APP_NAME', 'cortex_pst'), '_').'_cache_'),
+    'prefix' => env('CACHE_PREFIX', Str::slug(env('APP_NAME', 'simpan_wa'), '_').'_cache_'),
 
 ];

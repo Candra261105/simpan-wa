@@ -74,7 +74,7 @@
 </div>
 
 <div class="footer">
-    Laporan ini digenerate otomatis oleh Sistem Cortex PST — {{ now()->translatedFormat('d F Y H:i') }} WIB
+    Laporan ini digenerate otomatis oleh Sistem SIMPAN WA — {{ now()->translatedFormat('d F Y H:i') }} WIB
 </div>
 
 </body>

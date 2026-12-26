@@ -90,6 +90,18 @@ return [
         ],
     ],
 
+    // ── Rate limit (permintaan per menit) ──
+    'rate_limit' => [
+        'login' => (int) env('RATE_LIMIT_LOGIN', 10),
+        'api'   => (int) env('RATE_LIMIT_API', 120),
+        'wa_send' => (int) env('RATE_LIMIT_WA_SEND', 30),
+    ],
+
+    // ── Retensi data (hari). 0 = nonaktif ──
+    'retention' => [
+        'chat_days' => (int) env('CHAT_RETENTION_DAYS', 0),
+    ],
+
     // ── TTS balasan suara WA (opsional, butuh edge-tts di Python) ──
     'tts' => [
         'enabled'    => filter_var(env('TTS_REPLY_ENABLED', false), FILTER_VALIDATE_BOOLEAN),

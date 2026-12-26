@@ -24,9 +24,9 @@ Route::get('/health/ping', [App\Http\Controllers\Api\HealthController::class, 'p
 Route::get('/health/stats', [App\Http\Controllers\Api\HealthController::class, 'stats'])->name('health.stats');
 
 // ── Public: WA sidecar webhook ─────────────────────────────────────────────────
-Route::post('/wa/incoming', [ChatController::class, 'incoming'])->name('wa.incoming');
-Route::post('/wa/log-audit', [ChatController::class, 'logAudit'])->name('wa.log-audit');
-Route::post('/wa/heartbeat', [WhatsAppController::class, 'heartbeat'])->name('wa.heartbeat');
+Route::post('/wa/incoming', [ChatController::class, 'incoming'])->middleware('throttle:30,1')->name('wa.incoming');
+Route::post('/wa/log-audit', [ChatController::class, 'logAudit'])->middleware('throttle:60,1')->name('wa.log-audit');
+Route::post('/wa/heartbeat', [WhatsAppController::class, 'heartbeat'])->middleware('throttle:20,1')->name('wa.heartbeat');
 
 // ── Public: Endpoint untuk sidecar mengambil API key transkripsi ──────────────
 Route::get('/transcription-key', function () {
@@ -77,10 +77,10 @@ Route::get('/transcription-key', function () {
         'provider' => $provider,
         'source' => $key ? 'configured' : 'empty',
     ]);
-})->name('transcription-key');
+})->middleware('throttle:60,1')->name('transcription-key');
 
 // ── Authenticated API ──────────────────────────────────────────────────────────
-Route::middleware(['auth', 'active'])->group(function () {
+Route::middleware(['auth', 'active', 'throttle:api'])->group(function () {
 
     // Notifikasi polling — semua role
     Route::get('/notif/poll', [NotifController::class, 'poll']);
@@ -103,15 +103,15 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/chats/documentation/thread/{contactNumber}', [ChatDocumentationController::class, 'thread']);
     Route::get('/chats/documentation/export-text/{contactNumber}', [ChatDocumentationController::class, 'exportText']);
     Route::get('/chats/documentation/pdf/{contactNumber}', [ChatDocumentationController::class, 'exportPdf']);
-    Route::post('/chats/documentation/screenshot',  [ChatDocumentationController::class, 'saveScreenshot']);
-    Route::post('/chats/documentation/reply',       [ChatDocumentationController::class, 'reply']);
+    Route::post('/chats/documentation/screenshot',  [ChatDocumentationController::class, 'saveScreenshot'])->middleware('throttle:20,1');
+    Route::post('/chats/documentation/reply',       [ChatDocumentationController::class, 'reply'])->middleware('throttle:wa-send');
     Route::get('/chats/documentation/suggestion/{id}', [ChatDocumentationController::class, 'getAiSuggestion']);
     Route::get('/chats/{id}',                       [ChatController::class, 'show']);
-    Route::post('/chats/reply',                     [ChatController::class, 'reply']);
-    Route::post('/chats/reply-voice',               [ChatController::class, 'replyVoice']);
+    Route::post('/chats/reply',                     [ChatController::class, 'reply'])->middleware('throttle:wa-send');
+    Route::post('/chats/reply-voice',               [ChatController::class, 'replyVoice'])->middleware('throttle:20,1');
     Route::post('/chats/auto-match-qa',             [ChatController::class, 'autoMatchQA']); // AI auto-match Q&A
     Route::delete('/chats/{id}',                    [ChatController::class, 'destroy']);
-    Route::post('/chats/bulk-delete',               [ChatController::class, 'bulkDelete']);
+    Route::post('/chats/bulk-delete',               [ChatController::class, 'bulkDelete'])->middleware('throttle:10,1');
 
 
     // ── FAQ / Pertanyaan berulang — semua role ────────────────────────────────
@@ -135,16 +135,16 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/whatsapp/logout',     [WhatsAppController::class, 'logout']);
     });
 
-    Route::post('/whatsapp/send', [WhatsAppController::class, 'sendMessage']);
+    Route::post('/whatsapp/send', [WhatsAppController::class, 'sendMessage'])->middleware('throttle:wa-send');
 
     // ── Ollama AI — semua role ─────────────────────────────────────────────────
-    Route::post('/ollama/chat',    [OllamaController::class, 'chat']);
+    Route::post('/ollama/chat',    [OllamaController::class, 'chat'])->middleware('throttle:30,1');
     Route::post('/ollama/stream',  [OllamaController::class, 'stream']);
     Route::get('/ollama/status',   [OllamaController::class, 'status']);
     Route::get('/ollama/db-context',[OllamaController::class, 'dbContext']);
 
     // ── Claude AI — semua role ─────────────────────────────────────────────────
-    Route::post('/claude/chat',  [ClaudeController::class, 'chat']);
+    Route::post('/claude/chat',  [ClaudeController::class, 'chat'])->middleware('throttle:30,1');
     Route::get('/claude/status', [ClaudeController::class, 'status']);
 
     // ── Multi AI Provider — semua role ─────────────────────────────────────────
@@ -155,7 +155,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::middleware('role:admin_provinsi,koordinator_provinsi,admin_kabkota,koordinator_kabkota')->group(function () {
         Route::put('/ai/config', [AIController::class, 'updateConfig']);
         Route::get('/ai/smart-api-key', [SmartApiKeyController::class, 'index']);
-        Route::post('/ai/smart-api-key', [SmartApiKeyController::class, 'detectAndSave']);
+        Route::post('/ai/smart-api-key', [SmartApiKeyController::class, 'detectAndSave'])->middleware('throttle:30,1');
         Route::put('/ai/smart-api-key/{id}', [SmartApiKeyController::class, 'update']);
         Route::post('/ai/manual-provider', [SmartApiKeyController::class, 'saveManual']);
         Route::put('/ai/smart-api-key/{id}/toggle-active', [SmartApiKeyController::class, 'toggleActive']);
@@ -192,6 +192,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::middleware('role:admin_provinsi,koordinator_provinsi,admin_kabkota,koordinator_kabkota,petugas')->group(function () {
         Route::get('/templates',          [\App\Http\Controllers\Api\TemplateController::class, 'index']);
         Route::get('/templates/categories', [\App\Http\Controllers\Api\TemplateController::class, 'categories']);
+        Route::post('/templates/{id}/render', [\App\Http\Controllers\Api\TemplateController::class, 'preview']);
     });
 
     Route::middleware('role:admin_provinsi,koordinator_provinsi,admin_kabkota,koordinator_kabkota')->group(function () {
@@ -256,7 +257,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/vital',                [\App\Http\Controllers\Api\AILifecycleController::class, 'vital'])->name('vital');
         Route::get('/tuning',               [\App\Http\Controllers\Api\AILifecycleController::class, 'tuning'])->name('tuning');
         Route::get('/gaps',                 [\App\Http\Controllers\Api\AILifecycleController::class, 'gaps'])->name('gaps');
-        Route::post('/heartbeat',           [\App\Http\Controllers\Api\AILifecycleController::class, 'heartbeat'])->name('heartbeat');
-        Route::post('/synthesize',          [\App\Http\Controllers\Api\AILifecycleController::class, 'synthesize'])->name('synthesize');
+        Route::post('/heartbeat',           [\App\Http\Controllers\Api\AILifecycleController::class, 'heartbeat'])->middleware('throttle:20,1')->name('heartbeat');
+        Route::post('/synthesize',          [\App\Http\Controllers\Api\AILifecycleController::class, 'synthesize'])->middleware('throttle:20,1')->name('synthesize');
     });
 });

@@ -21,3 +21,10 @@ Schedule::command('ai:heartbeat --mode=hour')->hourly()->withoutOverlapping()->a
 Schedule::command('ai:heartbeat --mode=day')->dailyAt('03:00')->withoutOverlapping()->appendOutputTo(storage_path('logs/ai-heartbeat.log'));
 Schedule::command('ai:heartbeat --mode=week')->weeklyOn(1, '04:00')->withoutOverlapping()->appendOutputTo(storage_path('logs/ai-heartbeat.log'));
 Schedule::command('ai:heartbeat --mode=month')->monthlyOn(1, '05:00')->withoutOverlapping()->appendOutputTo(storage_path('logs/ai-heartbeat.log'));
+
+// ── FAQ Clustering Otomatis (pakai job yang sudah ada) ──
+Schedule::job(new \App\Jobs\RunAllFaqClusteringJob())->dailyAt('02:00')->withoutOverlapping();
+
+// ── Retensi Data Chat (UU PDP) ──
+Schedule::command('chats:prune')->dailyAt('03:30')->withoutOverlapping();
+

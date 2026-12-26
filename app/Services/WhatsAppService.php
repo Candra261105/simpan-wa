@@ -14,6 +14,9 @@ class WhatsAppService
     {
         $this->sidecarUrl = config('services.wa_sidecar.url', 'http://127.0.0.1:3001');
         $this->secret     = (string) config('services.wa_sidecar.secret');
+        if (empty($this->secret)) {
+            throw new \RuntimeException('WA_SECRET tidak boleh kosong. Atur di .env');
+        }
     }
 
     /**

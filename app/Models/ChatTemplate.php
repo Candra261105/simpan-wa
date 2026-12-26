@@ -13,11 +13,15 @@ class ChatTemplate extends Model
         'content',
         'category',
         'keywords',
+        'variables',
         'is_active',
+        'sort_order',
     ];
 
     protected $casts = [
-        'keywords'  => 'array',
-        'is_active' => 'boolean',
+        'keywords'   => 'array',
+        'variables'  => 'array',
+        'is_active'  => 'boolean',
+        'sort_order' => 'integer',
     ];
 }

@@ -312,7 +312,7 @@ class AiChatService
         foreach ($unreasonablePatterns as $pattern) {
             if (str_contains($msg, $pattern)) {
                 $wilayah = $user->wilayah ?? 'BPS';
-                return "Mohon maaf, saya adalah asisten AI Cortex PST untuk PST BPS {$wilayah}. "
+                return "Mohon maaf, saya adalah asisten AI SIMPAN WA untuk PST BPS {$wilayah}. "
                     . "Saya khusus membantu mengakses data chat WhatsApp, statistik per wilayah, "
                     . "informasi kontak, dan data operasional PST. "
                     . "Silakan ajukan pertanyaan terkait data dan informasi yang tersedia di sistem.\n\n"
@@ -324,7 +324,7 @@ class AiChatService
         $allRegions = implode(', ', $this->dbContext->getAllWilayah());
         $wilayah = $user->wilayah ?? 'BPS';
         
-        return "🤖 Asisten Cortex PST {$wilayah}\n\n"
+        return "🤖 Asisten SIMPAN WA {$wilayah}\n\n"
             . "Saya bisa membantu Anda mengakses data dari database.\n\n"
             . "Wilayah tersedia: {$allRegions}\n\n"
             . "Contoh pertanyaan:\n\n"
@@ -407,7 +407,7 @@ class AiChatService
         $wilayah = $user->wilayah ?? 'BPS';
 
         $base = "Anda adalah asisten AI cerdas untuk {$role} PST {$wilayah}.\n"
-            . "Sistem: Cortex PST — Sistem Informasi Percakapan WhatsApp BPS.\n\n"
+            . "Sistem: SIMPAN WA — Sistem Informasi Percakapan WhatsApp BPS.\n\n"
             . "TUGAS ANDA:\n"
             . "Anda menjawab pertanyaan ADMIN tentang data chat WhatsApp, statistik wilayah, performa petugas, dan informasi operasional. "
             . "Gunakan KONTEKS DATABASE di bawah untuk menjawab. Jika konteks tidak cukup, akui keterbatasan Anda dan sarankan pertanyaan alternatif.\n\n"
@@ -433,7 +433,7 @@ class AiChatService
             $base .= "\n--- KONTEKS DATABASE ---\n{$ctx}\n--- AKHIR KONTEKS ---";
         }
 
-        $base .= "\n\n⚠️ INGAT: Anda adalah asisten Cortex PST. Jawab dalam Bahasa Indonesia. Data yang diberikan adalah data riil dari database. Gunakan data tersebut untuk memberikan jawaban yang akurat dan informatif.";
+        $base .= "\n\n⚠️ INGAT: Anda adalah asisten SIMPAN WA. Jawab dalam Bahasa Indonesia. Data yang diberikan adalah data riil dari database. Gunakan data tersebut untuk memberikan jawaban yang akurat dan informatif.";
 
         return $base;
     }

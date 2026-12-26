@@ -1,27 +1,59 @@
-# Cortex PST BPS Kepulauan Bangka Belitung
+# SIMPAN WA — Sistem Informasi Percakapan dan Ringkasan WhatsApp
 
-[![CI](https://github.com/Candra261105/cortex-pst/actions/workflows/ci.yml/badge.svg)](https://github.com/Candra261105/cortex-pst/actions/workflows/ci.yml)
+[![CI](https://github.com/Candra261105/simpan-wa/actions/workflows/ci.yml/badge.svg)](https://github.com/Candra261105/simpan-wa/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Aplikasi web Laravel untuk pengelolaan percakapan WhatsApp Pelayanan Statistik Terpadu (PST) BPS Provinsi Kepulauan Bangka Belitung. Sistem ini membantu admin/koordinator/petugas memantau chat masuk, membalas pesan, melihat FAQ/analisis, mengelola pengguna per wilayah, dan menjalankan sidecar WhatsApp.
+Aplikasi web Laravel untuk pengelolaan percakapan WhatsApp Pelayanan Statistik Terpadu (PST) BPS Provinsi Kepulauan Bangka Belitung. Aplikasi ini membantu admin, koordinator, dan petugas memantau chat masuk, membalas pesan, mengelola template balasan dan basis pengetahuan FAQ, serta menjalankan sidecar WhatsApp.
 
-> Aplikasi ini memproses data percakapan dan data petugas. Gunakan hanya pada lingkungan yang aman, dengan HTTPS, secret kuat, dan pembatasan akses yang benar.
+> ⚠️ Aplikasi ini memproses data percakapan dan data petugas (PII). Gunakan hanya pada lingkungan yang aman, dengan HTTPS, secret kuat, dan pembatasan akses yang benar.
 
-## Fitur
+## Fitur Utama
 
-- **Autentikasi & peran** — login web dengan pembatasan percobaan (`throttle`), peran admin/koordinator/petugas tingkat provinsi dan kabupaten/kota, serta pembatasan akses data berdasarkan wilayah.
-- **Dashboard & monitoring** — ringkasan chat, statistik, pengawasan, dan laporan PDF/Excel.
-- **Chat WhatsApp** — penerimaan webhook dari sidecar WA, daftar percakapan, balasan teks/suara, dokumentasi percakapan, dan template.
-- **FAQ & analisis** — pertanyaan berulang, clustering FAQ, handover log, dan analisis sentimen.
-- **Manajemen pengguna** — CRUD user, status aktif/nonaktif, log aktivitas, dan log login.
-- **AI opsional** — integrasi provider AI (Groq/Gemini/OpenRouter/DeepSeek/Ollama/Anthropic) sesuai konfigurasi `.env`; fitur AI tidak wajib untuk menjalankan aplikasi dasar.
-- **Sidecar WhatsApp** — layanan Node.js (`wa-sidecar/`) untuk koneksi WhatsApp Web, QR, pengiriman/penerimaan pesan, dan transkripsi suara.
+### Keamanan
+- Login web dengan rate limiting terkonfigurasi (`RATE_LIMIT_LOGIN`, bawaan 10 percobaan/menit)
+- Seluruh endpoint API terautentikasi dibatasi rate limit (`RATE_LIMIT_API`, bawaan 120/menit)
+- Endpoint balasan WhatsApp dibatasi rate limit (`RATE_LIMIT_WA_SEND`, bawaan 30/menit)
+- Webhook WhatsApp dilindungi header `X-WA-Secret`; `WA_SECRET` wajib diisi (tidak ada default hardcoded)
+- Security headers pada setiap respons web/API: `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, dan `Strict-Transport-Security` saat HTTPS
+- Role-based access control (`admin_provinsi`, `koordinator_provinsi`, `admin_kabkota`, `koordinator_kabkota`, `petugas`) dan pembatasan data per wilayah
+- Seeder admin menolak password lemah: `SEED_ADMIN_PASSWORD` minimal 12 karakter
 
-## Struktur repositori
+### Percakapan WhatsApp
+- Webhook penerimaan pesan dari sidecar WA dengan deduplikasi (`wa_message_id` + `dedup_hash`)
+- Filter pesan grup/channel agar tidak masuk antrean pelayanan
+- Daftar percakapan, balasan teks/suara, dokumentasi percakapan, dan notifikasi real-time
+- Transkripsi pesan suara, balasan TTS, dan pengayaan otomatis pesan masuk
+
+### FAQ, Knowledge Base, dan Template
+- Clustering pertanyaan berulang otomatis harian (`RunAllFaqClusteringJob`, manual via `php artisan faq:cluster`)
+- Basis pengetahuan (Knowledge Base) dengan cache pencarian dan invalidasi otomatis saat data berubah
+- Template / canned response (`chat_templates`): kategori, kata kunci, urutan, dan variabel dinamis `{{nama}}`, `{{wilayah}}`, dst.
+- Render preview template melalui `POST /api/templates/{id}/render` sebelum dikirim
+
+### AI Chat (Opsional)
+- Multi-provider AI: Groq, Gemini, OpenRouter, DeepSeek, dan Ollama
+- Fallback otomatis antar provider yang aktif di `AIProviderManager`
+- Utilitas `AIFailoverService` dengan circuit breaker per provider untuk menghindari provider yang sedang gagal
+- Analisis sentimen pesan dan ringkasan percakapan
+
+### Operasional
+- Health check: `/api/health` (database, cache, sidecar, storage, queue), `/api/health/ping`, `/api/health/stats`
+- Retensi data percakapan sesuai UU PDP: `php artisan chats:prune` (atur `CHAT_RETENTION_DAYS`, `0` = nonaktif)
+- Log terstruktur dan rotasi log
+- Dockerfile + `docker-compose.yml` untuk pengembangan/staging
+- CI GitHub Actions: PHP 8.4, cek route, migrasi SQLite, PHPUnit, Pint, Composer audit, dan lint sintaks PHP
+
+### Sidecar WhatsApp
+- Layanan Node.js (`wa-sidecar/`) untuk koneksi WhatsApp Web
+- Deduplikasi pesan, manajemen sesi, dan auto-reconnect
+- Transkripsi suara (Groq Whisper / OpenAI Whisper) dan TTS balasan suara
+
+## Struktur Repositori
 
 ```text
 .
-├── app/                  # Kode aplikasi Laravel (controller, service, model, job)
+├── app/                  # Kode aplikasi Laravel (controller, service, model, job, command)
+├── bootstrap/            # Konfigurasi aplikasi & middleware
 ├── config/               # Konfigurasi aplikasi
 ├── database/             # Migration, seeder, factory
 ├── public/               # Entry point web dan aset publik (logo)
@@ -29,36 +61,40 @@ Aplikasi web Laravel untuk pengelolaan percakapan WhatsApp Pelayanan Statistik T
 ├── routes/               # Route web/API/console
 ├── tests/                # Tes PHPUnit
 ├── wa-sidecar/           # Sidecar WhatsApp Node.js
+├── docker-compose.yml    # Orkestrasi kontainer (pengembangan/staging)
+├── Dockerfile            # Image aplikasi Laravel
 ├── .github/workflows/    # CI GitHub Actions
 ├── .env.example          # Contoh konfigurasi Laravel
 ├── SECURITY.md           # Kebijakan keamanan
 └── LICENSE               # MIT
 ```
 
-## Menjalankan secara lokal
+## Menjalankan Secara Lokal
 
-Prasyarat yang diuji: PHP 8.4+ (sesuai lockfile; ekstensi `mbstring`, `pdo_mysql`/`pdo_sqlite`, `xml`, `curl`, `zip`), Composer 2, Node.js 18+ (untuk sidecar/Vite), dan MySQL/MariaDB.
+Prasyarat: PHP 8.4+, Composer 2, Node.js 18+, MySQL/MariaDB, Redis (opsional).
 
 ### 1. Aplikasi Laravel
 
 ```bash
+git clone https://github.com/Candra261105/simpan-wa.git
+cd simpan-wa
+
 composer install
 cp .env.example .env
 php artisan key:generate
 ```
 
-Atur `.env` minimal:
+Edit `.env` dan isi minimal:
 
 ```env
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
 DB_PORT=3306
-DB_DATABASE=cortex_pst
+DB_DATABASE=simpan_wa
 DB_USERNAME=root
 DB_PASSWORD=
 
-WA_SIDECAR_URL=http://127.0.0.1:3001
-WA_SECRET=isi_nilai_acak_panjang
+WA_SECRET=isi_nilai_acak_min_32_karakter
 SEED_ADMIN_PASSWORD=isi_password_kuat_min_12_karakter
 ```
 
@@ -70,7 +106,12 @@ php artisan db:seed
 php artisan serve
 ```
 
-Seeder membuat akun admin/koordinator per wilayah dari `SEED_ADMIN_PASSWORD`. Jangan gunakan password lemah atau default.
+Untuk produksi, gunakan Redis untuk cache/queue (`CACHE_STORE=redis`, `QUEUE_CONNECTION=redis`) dan jalankan scheduler serta queue worker:
+
+```bash
+php artisan schedule:work
+php artisan queue:work
+```
 
 ### 2. Sidecar WhatsApp
 
@@ -81,7 +122,24 @@ npm install
 npm run start
 ```
 
-Pastikan `WA_SECRET` di `wa-sidecar/.env` **sama persis** dengan `WA_SECRET` di `.env` Laravel.
+Pastikan `WA_SECRET` di `wa-sidecar/.env` **sama persis** dengan `.env` Laravel.
+
+### 3. Dengan Docker (Pengembangan / Staging)
+
+```bash
+cp .env.example .env
+cp wa-sidecar/.env.example wa-sidecar/.env
+# isi APP_KEY dan WA_SECRET di .env, lalu samakan WA_SECRET di wa-sidecar/.env
+
+docker compose up -d --build
+docker compose exec app php artisan migrate --force
+```
+
+> Catatan: compose menjalankan `php artisan serve` dan belum dilengkapi reverse proxy HTTPS. Untuk produksi gunakan Nginx/Caddy + PHP-FPM atau platform hosting yang sesuai.
+
+## Retensi Data
+
+`php artisan chats:prune` menghapus percakapan yang lebih tua dari `CHAT_RETENTION_DAYS` (bawaan contoh `.env`: 180 hari; `0` = nonaktif). Command ini dijadwalkan harian di `routes/console.php`, mendukung `--days=N` dan `--dry-run`. Uji dulu dengan `--dry-run` sebelum mengaktifkan di data produksi.
 
 ## Pengujian
 
@@ -89,26 +147,27 @@ Pastikan `WA_SECRET` di `wa-sidecar/.env` **sama persis** dengan `WA_SECRET` di 
 php artisan test
 ```
 
-Tes saat ini mencakup pemeriksaan health endpoint dasar (1 tes). CI GitHub Actions menjalankan instalasi Composer dan `php artisan test` pada PHP 8.4.
+CI GitHub Actions menjalankan PHP 8.4, instalasi Composer, cek route, migrasi, dan `php artisan test` pada setiap push.
 
-## Keamanan dan batasan
+## Keamanan dan Batasan
 
-- `WA_SECRET` wajib nilai acak kuat; endpoint webhook WA menolak request tanpa secret yang benar.
-- Jangan commit `.env`, kunci API, token, session WA, log percakapan, atau dump database.
-- Password admin tidak boleh default; seeder menolak password kosong/pendek.
-- Endpoint `/api/transcription-key` dilindungi secret sidecar dan hanya untuk integrasi sidecar; tinjau ulang sebelum produksi.
-- Aplikasi memuat data PII/percakapan. Gunakan HTTPS, batasi akses jaringan, aktifkan backup terenkripsi, dan rotasi secret bila bocor.
-- Fitur AI bersifat opsional dan bergantung pada provider/kunci yang dikonfigurasi; jangan kirim data sensitif ke provider tanpa kebijakan yang sesuai.
+- `WA_SECRET` wajib diisi dengan nilai acak kuat; sama di Laravel dan sidecar
+- `SEED_ADMIN_PASSWORD` minimal 12 karakter; seeder menolak password lemah
+- Jangan commit `.env`, kunci API, token, session WA, log percakapan, atau dump database
+- Endpoint webhook WA menolak request tanpa `X-WA-Secret` yang benar
+- Data PII (nomor telepon, isi chat) saat ini disimpan di database tanpa enkripsi tingkat aplikasi. Sidecar juga membaca/menulis langsung ke database, sehingga enkripsi kolom memerlukan perubahan terkoordinasi di kedua sisi
+- Belum tersedia 2FA, verifikasi email, dan reset password mandiri
+- Fitur AI bersifat opsional; jangan kirim data sensitif ke provider eksternal tanpa kebijakan yang sesuai
 
-Lihat [SECURITY.md](SECURITY.md) untuk detail pelaporan kerentanan.
+Lihat [SECURITY.md](SECURITY.md) untuk detail pelaporan kerentanan dan checklist sebelum deploy.
 
 ## Kontributor
 
 - **Candra261105** — pengembang dan maintainer repositori.
 - **Arnzl** — meminjamkan komputer dan akun untuk pengerjaan awal (bukan kontributor kode).
 
-## Lisensi dan identitas
+## Lisensi
 
-Kode proyek ini dilisensikan di bawah [MIT License](LICENSE) © 2026 Arnzl dan Candra261105.
+Kode proyek ini dilisensikan di bawah [MIT License](LICENSE) © 2026 Candra261105.
 
-Logo dan identitas **BPS Provinsi Kepulauan Bangka Belitung / Pelayanan Statistik Terpadu (PST)** adalah milik instansi terkait. Penggunaan nama/logo mengikuti kebutuhan internal proyek dan bukan izin penggunaan ulang merek oleh pihak lain.
+Logo dan identitas **BPS Provinsi Kepulauan Bangka Belitung / Pelayanan Statistik Terpadu (PST)** adalah milik instansi terkait.

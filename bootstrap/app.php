@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\RoleMiddleware;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\TrackUserActivity;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -35,10 +36,12 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             TrackUserActivity::class,
+            SecurityHeaders::class,
         ]);
 
         $middleware->api(append: [
             TrackUserActivity::class,
+            SecurityHeaders::class,
         ]);
 
         $middleware->validateCsrfTokens(except: [

@@ -223,7 +223,7 @@
     @endif
 
     <div class="footer">
-        Cortex PST — BPS Provinsi Kepulauan Bangka Belitung | © 2026
+        SIMPAN WA — BPS Provinsi Kepulauan Bangka Belitung | © 2026
     </div>
 </div>
 

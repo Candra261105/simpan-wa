@@ -35,3 +35,5 @@ _check*.php
 _verify.php
 _restore*.php
 inbound_chats_simple.csv
+.env.backup
+*.key

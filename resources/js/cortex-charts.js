@@ -1,5 +1,5 @@
 /**
- * Cortex PST — SVG charts (tanpa Chart.js, selalu render di browser).
+ * SIMPAN WA — SVG charts (tanpa Chart.js, selalu render di browser).
  */
 
 const PALETTE = {

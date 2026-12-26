@@ -16,7 +16,7 @@
         'users'      => 'Manajemen User',
         'roles'      => 'Hak Akses',
         'ai-settings'=> 'Pengaturan AI',
-    ][request()->route()->getName()] ?? 'Cortex PST';
+    ][request()->route()->getName()] ?? 'SIMPAN WA';
 @endphp
 
 {{-- Navbar content inside #top-header wrapper --}}

@@ -13,7 +13,7 @@ return [
     'table'           => env('SESSION_TABLE', 'sessions'),
     'store'           => env('SESSION_STORE'),
     'lottery'         => [2, 100],
-    'cookie'          => env('SESSION_COOKIE', Str::slug(env('APP_NAME', 'cortex_pst'), '_').'_session'),
+    'cookie'          => env('SESSION_COOKIE', Str::slug(env('APP_NAME', 'simpan_wa'), '_').'_session'),
     'path'            => env('SESSION_PATH', '/'),
     'domain'          => env('SESSION_DOMAIN'),
     'secure'          => env('SESSION_SECURE_COOKIE'),

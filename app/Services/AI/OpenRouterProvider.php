@@ -43,7 +43,7 @@ class OpenRouterProvider implements AIProviderInterface
                     'Authorization' => 'Bearer ' . $apiKey,
                     'Content-Type' => 'application/json',
                     'HTTP-Referer' => config('app.url', 'http://localhost'),
-                    'X-Title' => 'Cortex PST BPS',
+                    'X-Title' => 'SIMPAN WA BPS',
                 ])
                 ->post("{$this->baseUrl}/chat/completions", [
                     'model' => $model,

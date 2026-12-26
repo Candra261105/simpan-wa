@@ -1,11 +1,11 @@
 {
-    "name": "cortex-pst-wa-sidecar",
+    "name": "simpan-wa-wa-sidecar",
     "version": "3.1.0",
-    "description": "WhatsApp Sidecar untuk Cortex PST BPS Babel — berbasis whatsapp-web.js",
+    "description": "WhatsApp Sidecar untuk SIMPAN WA BPS Babel — berbasis whatsapp-web.js",
     "main": "server.js",
     "type": "commonjs",
     "scripts": {
-        "prestart": "taskkill /F /IM chrome.exe /FI \"WINDOWTITLE eq Cortex PST*\" /T 2>nul || exit 0",
+        "prestart": "taskkill /F /IM chrome.exe /FI \"WINDOWTITLE eq SIMPAN WA*\" /T 2>nul || exit 0",
         "start": "node server.js",
         "stop": "node scripts/stop-sidecar.js",
         "restart": "node scripts/stop-sidecar.js && node server.js",

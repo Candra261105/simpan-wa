@@ -9,7 +9,7 @@ function createPool() {
     pool = mysql.createPool({
         host              : process.env.DB_HOST     || '127.0.0.1',
         port              : parseInt(process.env.DB_PORT || '3306'),
-        database          : process.env.DB_NAME     || 'cortex_pst',
+        database          : process.env.DB_NAME     || 'simpan_wa',
         user              : process.env.DB_USER     || 'root',
         password          : process.env.DB_PASSWORD || '',
         waitForConnections: true,

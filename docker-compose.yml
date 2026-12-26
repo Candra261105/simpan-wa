@@ -1,0 +1,82 @@
+# =============================================================================
+# SIMPAN WA - Docker Compose (pengembangan / staging)
+#
+# Pemakaian:
+#   cp .env.example .env            # isi APP_KEY, WA_SECRET, dll.
+#   cp wa-sidecar/.env.example wa-sidecar/.env
+#   docker compose up -d --build
+#   docker compose exec app php artisan migrate --force
+# =============================================================================
+services:
+  app:
+    build: .
+    container_name: simpan-wa-app
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-simpan_wa}
+      REDIS_HOST: redis
+      CACHE_STORE: redis
+      QUEUE_CONNECTION: redis
+      SESSION_DRIVER: redis
+      WA_SIDECAR_URL: http://wa-sidecar:3001
+    volumes:
+      - ./storage:/var/www/html/storage
+    depends_on:
+      - db
+      - redis
+    networks:
+      - simpan-wa-net
+
+  db:
+    image: mysql:8.0
+    container_name: simpan-wa-db
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-simpanwa_dev_password}
+      MYSQL_DATABASE: ${DB_DATABASE:-simpan_wa}
+    volumes:
+      - simpan-wa-db-data:/var/lib/mysql
+    networks:
+      - simpan-wa-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: simpan-wa-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - simpan-wa-net
+
+  wa-sidecar:
+    build:
+      context: ./wa-sidecar
+      dockerfile: Dockerfile
+    container_name: simpan-wa-sidecar
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    env_file:
+      - wa-sidecar/.env
+    volumes:
+      - ./wa-sidecar/sessions:/app/sessions
+      - ./wa-sidecar/logs:/app/logs
+    depends_on:
+      - app
+    networks:
+      - simpan-wa-net
+
+networks:
+  simpan-wa-net:
+    driver: bridge
+
+volumes:
+  simpan-wa-db-data:
