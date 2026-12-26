@@ -1,40 +1,30 @@
 'use strict';
 
-const googleTTS = require('google-tts-api');
+// TTS opsional memakai edge-tts seperti Laravel, tanpa HTTP dependency lama.
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const os = require('node:os');
 const logger = require('../utils/logger');
+const execute = promisify(execFile);
 
-/**
- * Generate TTS Audio Buffer from text.
- */
 async function generateTTSBuffer(text) {
-    if (!text || text.trim() === '') return null;
-
+    if (!text || !String(text).trim()) return null;
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'simpan-tts-'));
+    const file = path.join(dir, 'reply.mp3');
     try {
-        // Karena WhatsApp membatasi voice note jika durasi terlalu lama,
-        // google-tts-api.getAllAudioBase64 otomatis memecah jika > 200 karakter
-        // Namun, kita ambil hasil base64 pertamanya saja jika terlalu panjang untuk simplisitas
-        // Atau gabungkan buffer jika perlu (karena base64 array dikembalikan).
-
-        const results = await googleTTS.getAllAudioBase64(text, {
-            lang: 'id',
-            slow: false,
-            host: 'https://translate.google.com',
-            splitPunct: ',.?'
-        });
-
-        if (!results || results.length === 0) return null;
-
-        // Gabungkan semua base64 audio menjadi satu buffer
-        const buffers = results.map(r => Buffer.from(r.base64, 'base64'));
-        const combinedBuffer = Buffer.concat(buffers);
-        
-        logger.info(`✅ TTS Generated (${combinedBuffer.length} bytes) for: "${text.substring(0, 40)}..."`);
-        
-        return combinedBuffer;
-
-    } catch (err) {
-        logger.error(`❌ TTS Generation failed: ${err.message}`);
+        await execute(process.env.PYTHON_PATH || 'python3', [
+            '-m', 'edge_tts', '--voice', process.env.TTS_EDGE_VOICE || 'id-ID-ArdiNeural',
+            '--text', String(text).slice(0, 4096), '--write-media', file,
+        ], { timeout: 60000, maxBuffer: 1024 * 1024 });
+        return await fs.readFile(file);
+    } catch {
+        logger.warn('TTS tidak tersedia; gunakan balasan teks.');
         return null;
+    } finally {
+        await fs.rm(file, { force: true });
+        await fs.rmdir(dir);
     }
 }
 

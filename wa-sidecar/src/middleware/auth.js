@@ -2,8 +2,21 @@
 
 const logger = require('../utils/logger');
 
+const crypto = require('crypto');
+
 const WA_SECRET = process.env.WA_SECRET;
 if (!WA_SECRET) throw new Error('WA_SECRET environment variable is required');
+
+// Rotasi secret: terima secret lama selama masa transisi.
+const ACCEPTED_SECRETS = [WA_SECRET, process.env.WA_SECRET_PREVIOUS]
+    .filter(Boolean)
+    .map((s) => Buffer.from(String(s), 'utf8'));
+
+function timingSafeEquals(a, b) {
+    const bufA = Buffer.from(a, 'utf8');
+    if (bufA.length !== b.length) return false;
+    return crypto.timingSafeEqual(bufA, b);
+}
 
 /**
  * Middleware: validasi X-WA-Secret header.
@@ -12,7 +25,9 @@ if (!WA_SECRET) throw new Error('WA_SECRET environment variable is required');
 function requireSecret(req, res, next) {
     const secret = req.headers['x-wa-secret'] || req.headers['X-WA-Secret'];
 
-    if (!secret || secret !== WA_SECRET) {
+    const valid = Boolean(secret) && ACCEPTED_SECRETS.some((expected) => timingSafeEquals(String(secret), expected));
+
+    if (!valid) {
         logger.warn(`⛔ Unauthorized request dari ${req.ip}: ${req.method} ${req.path}`);
         return res.status(401).json({
             success: false,

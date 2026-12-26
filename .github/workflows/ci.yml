@@ -15,68 +15,95 @@ jobs:
       mysql:
         image: mysql:8.0
         env:
-          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_PASSWORD: ci-only-password
           MYSQL_DATABASE: simpan_wa_test
-        ports:
-          - 3306:3306
+        ports: ['3306:3306']
         options: >-
-          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pci-only-password"
+          --health-interval 10s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
-
-      - name: Setup PHP 8.4
-        uses: shivammathur/setup-php@v2
+        with:
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mbstring, pdo_mysql, pdo_sqlite, sqlite3, xml, curl, zip, gd
+          extensions: mbstring, pdo_mysql, pdo_sqlite, sqlite3, xml, curl, zip, gd, pcntl, redis
           coverage: none
-
-      - name: Cache Composer
-        uses: actions/cache@v4
+      - uses: actions/cache@v4
         with:
           path: ~/.cache/composer
           key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
-          restore-keys: composer-${{ runner.os }}-
-
-      - name: Install dependencies
-        run: composer install --no-interaction --prefer-dist --no-progress
-
-      - name: Setup environment
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Prepare isolated CI database
         run: |
           cp .env.example .env
           php artisan key:generate
-          sed -i 's/^DB_CONNECTION=.*/DB_CONNECTION=mysql/' .env
-          sed -i 's/^DB_HOST=.*/DB_HOST=127.0.0.1/' .env
-          sed -i 's/^DB_DATABASE=.*/DB_DATABASE=simpan_wa_test/' .env
-          sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=root/' .env
-
-      - name: Check routes
-        run: php artisan route:list --except-vendor > /dev/null
-
-      - name: Run migrations
-        run: php artisan migrate --force
-
-      - name: Run PHPUnit tests
-        run: php artisan test
-
-      - name: Run Pint code style check
-        run: ./vendor/bin/pint --test || true
-
-      - name: Composer audit
-        run: composer audit --no-interaction || true
-
-  lint:
+          php -r 'file_put_contents(".env", "\nDB_HOST=127.0.0.1\nDB_DATABASE=simpan_wa_test\nDB_USERNAME=root\nDB_PASSWORD=ci-only-password\n", FILE_APPEND);'
+      - run: php artisan route:list --except-vendor
+      - run: php artisan migrate --force
+      - run: php artisan test
+      - name: Changed PHP style
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if ! git cat-file -e "$base^{commit}" 2>/dev/null; then base=HEAD^; fi
+          git diff --name-only --diff-filter=ACMR -z "$base" HEAD -- '*.php' ':!resources/views/**' | xargs -0 -r vendor/bin/pint --test
+      - run: find app routes config database tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: composer audit --no-interaction
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm audit
+      - run: npm run build
+      - run: php artisan view:cache
+  sidecar:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+      - uses: actions/setup-node@v4
         with:
-          php-version: '8.4'
-          coverage: none
-      - name: PHP syntax lint
-        run: find app routes config database tests -name "*.php" -print0 | xargs -0 -n1 php -l
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: wa-sidecar/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: wa-sidecar
+      - run: npm audit
+        working-directory: wa-sidecar
+      - run: find wa-sidecar/src -name '*.js' -print0 | xargs -0 -n1 node --check
+      - run: node --check wa-sidecar/server.js
+      - run: npm test
+        working-directory: wa-sidecar
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Prepare ephemeral container configuration
+        run: |
+          cp .env.example .env
+          cp wa-sidecar/.env.example wa-sidecar/.env
+          echo "DB_PASSWORD=$(openssl rand -hex 24)" >> .env
+          echo "DB_ROOT_PASSWORD=$(openssl rand -hex 24)" >> .env
+          echo "WA_SECRET=$(openssl rand -hex 32)" >> .env
+          echo "APP_KEY=base64:$(openssl rand -base64 32)" >> .env
+          echo "APP_DEBUG=false" >> .env
+          echo "APP_ENV=staging" >> .env
+      - run: docker compose config --quiet
+      - run: docker compose build
+      - run: docker compose up -d db redis app web
+      - run: docker compose exec -T app php artisan migrate --force
+      - name: Test FPM and HTTP
+        run: curl --fail --retry 10 --retry-delay 3 --retry-connrefused http://127.0.0.1:8000/api/health/ping
+      - name: Test real Redis queue connection
+        run: docker compose exec -T app php artisan queue:work redis --once --stop-when-empty --timeout=30
+      - name: Test Chromium sandbox process (no WhatsApp connection)
+        run: docker compose run --rm --no-deps wa-sidecar node scripts/smoke-browser.js
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail=100 app web db redis
+      - name: Stop ephemeral containers
+        if: always()
+        run: docker compose down --volumes

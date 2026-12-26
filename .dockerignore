@@ -1,0 +1,15 @@
+.git
+.env
+.env.*
+!.env.example
+vendor
+node_modules
+wa-sidecar/node_modules
+wa-sidecar/.env
+wa-sidecar/sessions
+wa-sidecar/logs
+storage
+public/hot
+*.sql
+*.sql.gz
+*.enc

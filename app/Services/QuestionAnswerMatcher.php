@@ -3,13 +3,13 @@
 namespace App\Services;
 
 use App\Models\Chat;
-use App\Services\AI\AIProviderManager;
+use App\Services\AI\AIFailoverService;
 use Illuminate\Support\Facades\Log;
 
 /**
  * AI-powered service untuk menghubungkan pertanyaan dan jawaban
  * bahkan ketika tidak ada explicit reply (replied_to_id).
- * 
+ *
  * Berguna untuk:
  * - FAQ clustering yang akurat
  * - Analisis pertanyaan berulang
@@ -18,12 +18,22 @@ use Illuminate\Support\Facades\Log;
 class QuestionAnswerMatcher
 {
     public function __construct(
-        private readonly AIProviderManager $ai
+        private readonly AIFailoverService $failover
     ) {}
 
     /**
+     * B6 — panggil AI lewat failover + circuit breaker.
+     */
+    private function askAi(string $prompt): string
+    {
+        $result = $this->failover->generate($prompt);
+
+        return $result['success'] ? (string) $result['response'] : '';
+    }
+
+    /**
      * Auto-match jawaban dengan pertanyaan terakhir yang belum dijawab.
-     * 
+     *
      * Algoritma:
      * 1. Jika replied_to_id sudah ada → skip (sudah explicit)
      * 2. Ambil pertanyaan terakhir yang belum dijawab (dalam 10 pesan terakhir)
@@ -41,7 +51,7 @@ class QuestionAnswerMatcher
         // Cari pertanyaan terakhir yang belum dijawab
         $unansweredQuestion = $this->findUnansweredQuestion($answer);
 
-        if (!$unansweredQuestion) {
+        if (! $unansweredQuestion) {
             return null;
         }
 
@@ -54,8 +64,8 @@ class QuestionAnswerMatcher
         if ($isMatch) {
             // Update replied_to_id
             $answer->update(['replied_to_id' => $unansweredQuestion->id]);
-            
-            Log::info("AI auto-matched Q&A", [
+
+            Log::info('AI auto-matched Q&A', [
                 'question_id' => $unansweredQuestion->id,
                 'answer_id' => $answer->id,
                 'question' => substr($unansweredQuestion->message, 0, 50),
@@ -71,9 +81,9 @@ class QuestionAnswerMatcher
     /**
      * Validasi apakah pertanyaan cocok dengan jawaban utama menggunakan AI.
      * Method public untuk digunakan oleh controller lain (monitoring, dll).
-     * 
-     * @param string $question Teks pertanyaan
-     * @param string $answer   Teks jawaban utama BPS
+     *
+     * @param  string  $question  Teks pertanyaan
+     * @param  string  $answer  Teks jawaban utama BPS
      * @return bool true jika AI mengkonfirmasi cocok (confidence > 70%)
      */
     public function validateMatch(string $question, string $answer): bool
@@ -84,9 +94,9 @@ class QuestionAnswerMatcher
     /**
      * Cari pertanyaan yang paling cocok dengan jawaban utama dari kumpulan kandidat.
      * AI akan menganalisis semua kandidat dan memilih yang paling relevan.
-     * 
-     * @param string   $answer     Teks jawaban utama BPS
-     * @param string[] $candidates Daftar teks pertanyaan kandidat
+     *
+     * @param  string  $answer  Teks jawaban utama BPS
+     * @param  string[]  $candidates  Daftar teks pertanyaan kandidat
      * @return string|null Teks pertanyaan yang paling cocok, atau null jika tidak ada
      */
     public function findBestQuestion(string $answer, array $candidates): ?string
@@ -97,6 +107,7 @@ class QuestionAnswerMatcher
 
         if (count($candidates) === 1) {
             $single = $candidates[0];
+
             return $this->validateMatchWithAI($single, $answer) ? $single : null;
         }
 
@@ -137,10 +148,10 @@ Response format (JSON):
 Hanya return JSON, tidak ada teks lain.
 PROMPT;
 
-            $response = $this->ai->chat($prompt);
+            $response = $this->askAi($prompt);
             $data = json_decode($response, true);
 
-            if (!$data || !isset($data['selected'])) {
+            if (! $data || ! isset($data['selected'])) {
                 return null;
             }
 
@@ -152,24 +163,26 @@ PROMPT;
             }
 
             if ($confidence < 70) {
-                Log::debug("AI findBestQuestion: confidence too low", [
+                Log::debug('AI findBestQuestion: confidence too low', [
                     'confidence' => $confidence,
                     'reason' => $data['reason'] ?? 'N/A',
                 ]);
+
                 return null;
             }
 
             return $candidates[$selected - 1];
 
         } catch (\Throwable $e) {
-            Log::error("AI findBestQuestion error: " . $e->getMessage());
+            Log::error('AI findBestQuestion error: '.$e->getMessage());
+
             return null;
         }
     }
 
     /**
      * Cari pertanyaan terakhir yang belum dijawab dalam thread.
-     * 
+     *
      * UPGRADE: Jika ada banyak pertanyaan, gunakan AI untuk pilih yang paling cocok.
      */
     private function findUnansweredQuestion(Chat $answer): ?Chat
@@ -185,7 +198,7 @@ PROMPT;
 
         // Kumpulkan pertanyaan yang belum dijawab
         $unansweredQuestions = [];
-        
+
         foreach ($recentMessages as $msg) {
             if ($msg->direction === 'inbound') {
                 // Cek apakah sudah ada jawaban untuk pertanyaan ini
@@ -193,7 +206,7 @@ PROMPT;
                     ->where('direction', 'outbound')
                     ->exists();
 
-                if (!$hasAnswer && !$this->isNonQuestion($msg->message)) {
+                if (! $hasAnswer && ! $this->isNonQuestion($msg->message)) {
                     $unansweredQuestions[] = $msg;
                 }
             }
@@ -214,7 +227,7 @@ PROMPT;
 
     /**
      * Gunakan AI untuk memilih pertanyaan mana yang paling cocok dengan jawaban.
-     * 
+     *
      * Ini menangani kasus dimana ada banyak pertanyaan yang tertimbun,
      * dan petugas baru balas setelah beberapa pertanyaan masuk.
      */
@@ -273,13 +286,14 @@ RESPONSE FORMAT (JSON):
 PENTING: Hanya return JSON, tidak ada teks lain.
 PROMPT;
 
-            $response = $this->ai->chat($prompt);
-            
+            $response = $this->askAi($prompt);
+
             // Parse JSON response
             $data = json_decode($response, true);
 
-            if (!$data || !isset($data['selected_index']) || !isset($data['confidence'])) {
+            if (! $data || ! isset($data['selected_index']) || ! isset($data['confidence'])) {
                 Log::warning('AI question selection: Invalid response format', ['response' => $response]);
+
                 return $questions[0]; // Fallback: ambil pertanyaan terbaru
             }
 
@@ -300,6 +314,7 @@ PROMPT;
                 Log::info('AI question selection: Confidence too low, no match', [
                     'confidence' => $confidence,
                 ]);
+
                 return null;
             }
 
@@ -312,7 +327,8 @@ PROMPT;
             return $questions[0];
 
         } catch (\Throwable $e) {
-            Log::error('AI question selection error: ' . $e->getMessage());
+            Log::error('AI question selection error: '.$e->getMessage());
+
             // Fallback: return pertanyaan terbaru
             return $questions[0];
         }
@@ -320,14 +336,15 @@ PROMPT;
 
     /**
      * Validasi dengan AI: apakah jawaban cocok dengan pertanyaan?
-     * 
+     *
      * @return bool True jika cocok (confidence > 70%)
      */
     private function validateMatchWithAI(string $question, string $answer): bool
     {
         // PRE-FILTER: Skip jika pertanyaan bukan pertanyaan valid
         if ($this->isNonQuestion($question)) {
-            Log::debug("Skipped non-question", ['text' => substr($question, 0, 100)]);
+            Log::debug('Skipped non-question', ['text' => substr($question, 0, 100)]);
+
             return false;
         }
 
@@ -367,13 +384,14 @@ Response format (JSON):
 PENTING: Hanya return JSON, tidak ada teks lain.
 PROMPT;
 
-            $response = $this->ai->chat($prompt);
-            
+            $response = $this->askAi($prompt);
+
             // Parse JSON response
             $data = json_decode($response, true);
 
-            if (!$data || !isset($data['is_match'], $data['confidence'])) {
+            if (! $data || ! isset($data['is_match'], $data['confidence'])) {
                 Log::warning('AI validation response invalid', ['response' => $response]);
+
                 return false;
             }
 
@@ -382,24 +400,26 @@ PROMPT;
             $isValidQuestion = $data['is_valid_question'] ?? true;
 
             // Reject jika bukan pertanyaan valid
-            if (!$isValidQuestion) {
-                Log::info("AI rejected: not a valid question", [
+            if (! $isValidQuestion) {
+                Log::info('AI rejected: not a valid question', [
                     'question' => substr($question, 0, 60),
                     'reason' => $data['reason'] ?? 'N/A',
                 ]);
+
                 return false;
             }
 
             // Match jika confidence > 70%
             if ($isMatch && $confidence >= 70) {
-                Log::info("AI validated Q&A match", [
+                Log::info('AI validated Q&A match', [
                     'confidence' => $confidence,
                     'reason' => $data['reason'] ?? 'N/A',
                 ]);
+
                 return true;
             }
 
-            Log::debug("AI rejected Q&A match", [
+            Log::debug('AI rejected Q&A match', [
                 'is_match' => $isMatch,
                 'confidence' => $confidence,
                 'is_valid_question' => $isValidQuestion,
@@ -409,7 +429,8 @@ PROMPT;
             return false;
 
         } catch (\Throwable $e) {
-            Log::error("AI validation error: " . $e->getMessage());
+            Log::error('AI validation error: '.$e->getMessage());
+
             return false; // Fail-safe: jangan match jika error
         }
     }
@@ -455,7 +476,7 @@ PROMPT;
         $hasQuestionMark = str_contains($text, '?');
 
         // Jika panjang > 100 karakter tapi tidak ada indikator pertanyaan, kemungkinan spam/lirik
-        if (strlen($text) > 100 && !$hasQuestionWord && !$hasQuestionMark) {
+        if (strlen($text) > 100 && ! $hasQuestionWord && ! $hasQuestionMark) {
             return true;
         }
 
@@ -464,8 +485,8 @@ PROMPT;
 
     /**
      * Batch process: auto-match semua jawaban yang belum ter-link.
-     * 
-     * @param int $limit Max berapa chat yang diproses
+     *
+     * @param  int  $limit  Max berapa chat yang diproses
      * @return array Stats
      */
     public function batchAutoMatch(int $limit = 100): array
@@ -482,7 +503,7 @@ PROMPT;
 
         foreach ($unmatchedAnswers as $answer) {
             $question = $this->autoMatchAnswer($answer);
-            
+
             if ($question) {
                 $matched++;
             } else {
@@ -503,7 +524,7 @@ PROMPT;
     /**
      * Validate existing Q&A pairs untuk quality check.
      * Cek apakah replied_to_id yang ada benar-benar cocok.
-     * 
+     *
      * @return array Pairs yang mismatch
      */
     public function validateExistingPairs(int $limit = 50): array
@@ -519,7 +540,7 @@ PROMPT;
         $mismatches = [];
 
         foreach ($pairs as $answer) {
-            if (!$answer->repliedTo) {
+            if (! $answer->repliedTo) {
                 continue;
             }
 
@@ -528,7 +549,7 @@ PROMPT;
                 $answer->message
             );
 
-            if (!$isMatch) {
+            if (! $isMatch) {
                 $mismatches[] = [
                     'answer_id' => $answer->id,
                     'question_id' => $answer->repliedTo->id,

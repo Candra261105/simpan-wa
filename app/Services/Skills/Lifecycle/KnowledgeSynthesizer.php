@@ -5,6 +5,7 @@ namespace App\Services\Skills\Lifecycle;
 use App\Models\Chat;
 use App\Models\KnowledgeItem;
 use App\Models\Skills\AnswerFeedback;
+use App\Models\Skills\ContextCache;
 use App\Services\Skills\ContextExtractor;
 use Illuminate\Support\Facades\Log;
 
@@ -37,6 +38,7 @@ class KnowledgeSynthesizer
                     if ($existing) {
                         $existing->increment('frequency');
                         $stats['skipped']++;
+
                         continue;
                     }
 
@@ -67,7 +69,7 @@ class KnowledgeSynthesizer
                     $stats['created']++;
                 }
             } catch (\Throwable $e) {
-                Log::warning('[KnowledgeSynthesizer] Error: ' . $e->getMessage());
+                Log::warning('[KnowledgeSynthesizer] Error: '.$e->getMessage());
                 $stats['errors']++;
             }
         }
@@ -79,23 +81,24 @@ class KnowledgeSynthesizer
     {
         $stats = ['created' => 0, 'skipped' => 0];
 
-        $contexts = \App\Models\Skills\ContextCache::where('frequency', '>=', $minFrequency)
+        $contexts = ContextCache::where('frequency', '>=', $minFrequency)
             ->orderByDesc('frequency')
             ->limit($limit)
             ->get();
 
         foreach ($contexts as $ctx) {
             try {
-                $existing = KnowledgeItem::where('question', 'like', '%' . mb_substr($ctx->question_sample, 0, 50) . '%')
+                $existing = KnowledgeItem::where('question', 'like', '%'.mb_substr($ctx->question_sample, 0, 50).'%')
                     ->first();
 
                 if ($existing) {
                     $stats['skipped']++;
+
                     continue;
                 }
 
                 $relatedChats = Chat::where('direction', 'inbound')
-                    ->where('message', 'like', '%' . mb_substr($ctx->question_sample, 0, 30) . '%')
+                    ->textSearch(mb_substr((string) $ctx->question_sample, 0, 120))
                     ->whereNotNull('replied_to_id')
                     ->limit(3)
                     ->get();
@@ -108,7 +111,7 @@ class KnowledgeSynthesizer
                     }
                 }
 
-                if (!empty($answers)) {
+                if (! empty($answers)) {
                     $bestAnswer = array_key_first($answers);
 
                     KnowledgeItem::create([
@@ -132,7 +135,7 @@ class KnowledgeSynthesizer
                 }
 
             } catch (\Throwable $e) {
-                Log::warning('[KnowledgeSynthesizer] context error: ' . $e->getMessage());
+                Log::warning('[KnowledgeSynthesizer] context error: '.$e->getMessage());
                 $stats['skipped']++;
             }
         }
@@ -153,8 +156,9 @@ class KnowledgeSynthesizer
         foreach ($pairs as $inbound) {
             try {
                 $outbound = Chat::find($inbound->replied_to_id);
-                if (!$outbound || mb_strlen($outbound->message ?? '') < 20) {
+                if (! $outbound || mb_strlen($outbound->message ?? '') < 20) {
                     $stats['skipped']++;
+
                     continue;
                 }
 
@@ -163,19 +167,21 @@ class KnowledgeSynthesizer
 
                 if (mb_strlen($question) < 5) {
                     $stats['skipped']++;
+
                     continue;
                 }
 
                 $existing = KnowledgeItem::where('question', $question)
                     ->orWhere(function ($q) use ($question, $answer) {
-                        $q->where('question', 'like', '%' . mb_substr($question, 0, 30) . '%')
-                          ->where('answer', $answer);
+                        $q->where('question', 'like', '%'.mb_substr($question, 0, 30).'%')
+                            ->where('answer', $answer);
                     })
                     ->first();
 
                 if ($existing) {
                     $existing->increment('frequency');
                     $stats['skipped']++;
+
                     continue;
                 }
 
@@ -196,7 +202,7 @@ class KnowledgeSynthesizer
                 $stats['created']++;
 
             } catch (\Throwable $e) {
-                Log::warning('[KnowledgeSynthesizer] chat reply error: ' . $e->getMessage());
+                Log::warning('[KnowledgeSynthesizer] chat reply error: '.$e->getMessage());
                 $stats['skipped']++;
             }
         }
@@ -206,8 +212,12 @@ class KnowledgeSynthesizer
 
     private function shouldSynthesize(AnswerFeedback $feedback): bool
     {
-        if (mb_strlen($feedback->question) < 5) return false;
-        if (mb_strlen($feedback->answer) < 10) return false;
+        if (mb_strlen($feedback->question) < 5) {
+            return false;
+        }
+        if (mb_strlen($feedback->answer) < 10) {
+            return false;
+        }
 
         $skipPatterns = [
             'terima kasih', 'makasih', 'ya', 'ok', 'oke', 'siap',
@@ -216,7 +226,9 @@ class KnowledgeSynthesizer
 
         $lowerQuestion = mb_strtolower($feedback->question);
         foreach ($skipPatterns as $pattern) {
-            if ($lowerQuestion === $pattern) return false;
+            if ($lowerQuestion === $pattern) {
+                return false;
+            }
         }
 
         return true;

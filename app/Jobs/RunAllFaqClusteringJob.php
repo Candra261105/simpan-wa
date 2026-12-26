@@ -2,18 +2,25 @@
 
 namespace App\Jobs;
 
+use App\Models\ChatTemplate;
+use App\Models\FaqCluster;
 use App\Models\User;
 use App\Services\AI\AIProviderManager;
+use App\Services\FaqClusteringService;
 use App\Services\RepeatedQuestionService;
+use App\Services\TemplateService;
+use App\Support\FaqConfidence;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class RunAllFaqClusteringJob implements ShouldQueue
 {
     use Queueable;
 
     public int $timeout = 600; // 10 minutes timeout per job
+
     public int $tries = 2; // Retry once if failed
 
     /**
@@ -26,7 +33,7 @@ class RunAllFaqClusteringJob implements ShouldQueue
 
     /**
      * Execute the job.
-     * 
+     *
      * Menjalankan FAQ clustering untuk semua admin provinsi dan koordinator provinsi
      * yang memiliki data pertanyaan di bulan berjalan.
      */
@@ -34,7 +41,7 @@ class RunAllFaqClusteringJob implements ShouldQueue
     {
         $year = now()->year;
         $month = now()->month;
-        
+
         Log::info("RunAllFaqClusteringJob started for period: {$year}-{$month}");
 
         // Ambil semua user yang berhak melakukan clustering
@@ -54,6 +61,7 @@ class RunAllFaqClusteringJob implements ShouldQueue
 
                 if (empty($data) || count($data) < 3) {
                     Log::info("Skipping user {$user->nama}: insufficient data (< 3 questions)");
+
                     continue;
                 }
 
@@ -103,48 +111,30 @@ Tugas kamu:
 Output HANYA JSON array, tanpa teks tambahan apapun.
 PROMPT;
 
-                // Generate clusters menggunakan AI
-                $response = $aiManager->generateForUseCase('faq_clustering', $prompt, [
-                    'max_tokens' => 4096,
-                    'temperature' => 0.3,
-                ]);
-
-                // Parse JSON response
-                $jsonStart = strpos($response, '[');
-                $jsonEnd = strrpos($response, ']');
-                
-                if ($jsonStart === false || $jsonEnd === false) {
-                    throw new \Exception("Invalid JSON response from AI");
-                }
-
-                $jsonText = substr($response, $jsonStart, $jsonEnd - $jsonStart + 1);
-                $clusters = json_decode($jsonText, true);
-
-                if (json_last_error() !== JSON_ERROR_NONE) {
-                    throw new \Exception("JSON parse error: " . json_last_error_msg());
-                }
+                // TF-IDF/cosine lokal: hasil dapat direproduksi tanpa biaya AI.
+                $clusters = app(FaqClusteringService::class)->cluster($data->all());
 
                 // Simpan clusters ke database
                 $savedCount = 0;
                 foreach ($clusters as $cluster) {
-                    if (!isset($cluster['question_cluster']) || !isset($cluster['suggested_answer'])) {
+                    if (! isset($cluster['question_cluster']) || ! isset($cluster['suggested_answer'])) {
                         continue;
                     }
 
                     // Hitung frekuensi total dari sample questions
-                    $frequency = 0;
+                    $frequency = (int) ($cluster['frequency'] ?? 0);
                     $samples = $cluster['sample_questions'] ?? [];
-                    
+
                     // Filter sample questions: pastikan hanya pertanyaan, bukan jawaban
                     $filteredSamples = [];
                     foreach ($samples as $sample) {
                         $sample = trim($sample);
-                        
+
                         // Skip jika kosong
                         if (strlen($sample) < 5) {
                             continue;
                         }
-                        
+
                         // Skip jika mengandung ciri-ciri jawaban BPS
                         $answerIndicators = [
                             'terima kasih',
@@ -160,7 +150,7 @@ PROMPT;
                             'selamat',
                             'dengan hormat',
                         ];
-                        
+
                         $isAnswer = false;
                         foreach ($answerIndicators as $indicator) {
                             if (stripos($sample, $indicator) !== false) {
@@ -168,36 +158,44 @@ PROMPT;
                                 break;
                             }
                         }
-                        
+
                         if ($isAnswer) {
                             continue;
                         }
-                        
+
                         // Hanya ambil yang terlihat seperti pertanyaan
                         $filteredSamples[] = $sample;
                     }
-                    
+
                     // Batasi sample maksimal 5 item
                     if (count($filteredSamples) > 5) {
                         $filteredSamples = array_slice($filteredSamples, 0, 5);
                     }
-                    
+
                     // Skip jika tidak ada sample yang valid
                     if (count($filteredSamples) === 0) {
                         continue;
                     }
-                    
+
                     foreach ($filteredSamples as $sample) {
                         foreach ($data as $item) {
-                            if (stripos($item['question'], $sample) !== false || 
+                            if (stripos($item['question'], $sample) !== false ||
                                 stripos($sample, $item['question']) !== false) {
-                                $frequency += $item['count'];
+                                $frequency = max($frequency, (int) ($item['frequency'] ?? 0));
                             }
                         }
                     }
 
+                    // D3 — skor keyakinan cluster
+                    $confidence = FaqConfidence::forCluster(
+                        max(1, (int) $frequency),
+                        max(1, count(array_unique($filteredSamples))),
+                        max(1, count($data))
+                    );
+                    $suggestedAnswer = trim((string) ($cluster['suggested_answer'] ?? ''));
+
                     // Cari cluster yang sudah ada dengan judul mirip
-                    $existing = \App\Models\FaqCluster::where('user_id', $user->id)
+                    $existing = FaqCluster::where('user_id', $user->id)
                         ->where('question_cluster', $cluster['question_cluster'])
                         ->first();
 
@@ -206,19 +204,51 @@ PROMPT;
                         $existingSamples = $existing->sample_questions ?? [];
                         $merged = array_values(array_unique(array_merge($existingSamples, $filteredSamples)));
                         $existing->update([
-                            'frequency'       => max($existing->frequency, $frequency),
+                            'frequency' => max($existing->frequency, $frequency),
                             'sample_questions' => array_slice($merged, 0, 5),
-                            'last_updated'    => now(),
+                            'confidence' => $confidence,
+                            'suggested_answer' => $suggestedAnswer !== '' ? $suggestedAnswer : $existing->suggested_answer,
+                            'last_updated' => now(),
                         ]);
+                        $clusterModel = $existing;
                     } else {
-                        \App\Models\FaqCluster::create([
-                            'id'               => (string) \Illuminate\Support\Str::uuid(),
-                            'user_id'          => $user->id,
+                        $clusterModel = FaqCluster::create([
+                            'id' => (string) Str::uuid(),
+                            'user_id' => $user->id,
                             'question_cluster' => $cluster['question_cluster'],
-                            'frequency'        => $frequency,
+                            'frequency' => $frequency,
+                            'confidence' => $confidence,
+                            'suggested_answer' => $suggestedAnswer !== '' ? $suggestedAnswer : null,
                             'sample_questions' => $filteredSamples,
-                            'last_updated'     => now(),
+                            'last_updated' => now(),
                         ]);
+                    }
+
+                    // D4 — jadikan cluster FAQ sebagai template balasan (opsional via FAQ_AUTO_TEMPLATE)
+                    if (config('services.faq.auto_template', true) && $suggestedAnswer !== '') {
+                        try {
+                            $draft = ChatTemplate::firstOrNew(
+                                [
+                                    'source' => 'faq_cluster',
+                                    'source_id' => (string) $clusterModel->id,
+                                ]);
+                            // Jangan menimpa jawaban yang sudah direview petugas.
+                            if (! $draft->exists || ! $draft->is_active) {
+                                $draft->fill([
+                                    'title' => mb_substr((string) $cluster['question_cluster'], 0, 120),
+                                    'content' => $suggestedAnswer,
+                                    'type' => 'text',
+                                    'category' => 'faq',
+                                    'wilayah' => $user->wilayah,
+                                    'keywords' => array_slice($filteredSamples, 0, 10),
+                                    'variables' => [],
+                                    'is_active' => false,
+                                ])->save();
+                                app(TemplateService::class)->bumpVersion();
+                            }
+                        } catch (\Throwable $tplError) {
+                            Log::warning("FAQ auto-template gagal untuk cluster {$clusterModel->id}: ".$tplError->getMessage());
+                        }
                     }
 
                     $savedCount++;
@@ -228,9 +258,9 @@ PROMPT;
                 $successCount++;
 
             } catch (\Throwable $e) {
-                Log::error("FAQ clustering failed for user {$user->nama} ({$user->id}): " . $e->getMessage(), [
+                Log::error("FAQ clustering failed for user {$user->nama} ({$user->id}): ".$e->getMessage(), [
                     'exception' => $e,
-                    'trace' => $e->getTraceAsString()
+                    'trace' => $e->getTraceAsString(),
                 ]);
                 $errorCount++;
             }

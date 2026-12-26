@@ -2,11 +2,11 @@
 
 namespace App\Services;
 
-
 use App\Models\Chat;
 use App\Models\RepeatedQuestionStat;
 use App\Models\User;
 use App\Support\ChatCategory;
+use App\Support\FaqConfidence;
 use App\Support\PeriodFilter;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -29,18 +29,18 @@ class RepeatedQuestionService
             return null;
         }
 
-        $normQ       = $this->normalize($question);
-        $qCategory   = ChatCategory::detect($question);
-        $ctxKey      = app(RepeatedQuestionRecorder::class)->contextKey($question);
-        $best        = null;
-        $bestScore   = 0.0;
+        $normQ = $this->normalize($question);
+        $qCategory = ChatCategory::detect($question);
+        $ctxKey = app(RepeatedQuestionRecorder::class)->contextKey($question);
+        $best = null;
+        $bestScore = 0.0;
 
         if ($rawTranscript && trim($rawTranscript) !== $question) {
-            $normQ = $this->normalize($question . ' ' . $rawTranscript);
+            $normQ = $this->normalize($question.' '.$rawTranscript);
         }
 
         $stats = RepeatedQuestionStat::query()
-            ->whereHas('user', fn($uq) => $uq->where('wilayah', $user->wilayah))
+            ->whereHas('user', fn ($uq) => $uq->where('wilayah', $user->wilayah))
             ->where('answer_sample', '!=', '')
             ->orderByDesc('hit_count')
             ->limit(120)
@@ -65,17 +65,19 @@ class RepeatedQuestionService
 
             if ($score > $bestScore) {
                 $bestScore = $score;
-                $best      = [
+                $best = [
                     'answer' => $answer,
                     'source' => 'repeated_stat',
-                    'score'  => round($score, 3),
+                    'score' => round($score, 3),
+                    'confidence' => round($score, 3),
                 ];
             }
         }
 
-
-
-        if ($best && $bestScore >= self::MATCH_THRESHOLD && mb_strlen($best['answer']) >= 8) {
+        // D3 — jawaban hanya diterima otomatis bila lolos ambang keyakinan.
+        if ($best && $bestScore >= self::MATCH_THRESHOLD
+            && mb_strlen($best['answer']) >= 8
+            && FaqConfidence::accepted($bestScore)) {
             return $best;
         }
 
@@ -105,7 +107,7 @@ class RepeatedQuestionService
 
         if ($wordsA !== []) {
             $overlap = count(array_intersect($wordsA, $wordsB)) / count($wordsA);
-            $score   = max($score, $overlap * 0.9);
+            $score = max($score, $overlap * 0.9);
         }
 
         return min(1.0, $score);
@@ -123,48 +125,49 @@ class RepeatedQuestionService
         // 1. Ambil daftar blacklist (hit_count = -1)
         $blacklist = RepeatedQuestionStat::query()
             ->when($wilayah && $wilayah !== 'Semua Wilayah', function ($q) use ($wilayah) {
-                $q->whereHas('user', function($uq) use ($wilayah) {
+                $q->whereHas('user', function ($uq) use ($wilayah) {
                     if ($wilayah === 'BPS Provinsi Kepulauan Bangka Belitung') {
                         $uq->where('wilayah', $wilayah)
-                           ->orWhere('wilayah', 'Provinsi Kepulauan Bangka Belitung');
+                            ->orWhere('wilayah', 'Provinsi Kepulauan Bangka Belitung');
                     } else {
                         $uq->where('wilayah', $wilayah);
                     }
                 });
             }, function ($q) use ($user) {
                 if (! $user->isProvinsi()) {
-                    $q->whereHas('user', fn($uq) => $uq->where('wilayah', $user->wilayah));
+                    $q->whereHas('user', fn ($uq) => $uq->where('wilayah', $user->wilayah));
                 }
             })
             ->where('hit_count', -1)
             ->get()
-            ->map(fn($r) => md5($this->normalize($r->question_sample)) . '|' . md5($this->normalize($r->answer_sample)))
+            ->map(fn ($r) => md5($this->normalize($r->question_sample)).'|'.md5($this->normalize($r->answer_sample)))
             ->toArray();
 
-        $fromRecorded  = $this->groupFromRecordedStats($user, $wilayah);
-        $fromChats     = $this->groupFromChatPairs($user, $year, $month, $wilayah);
+        $fromRecorded = $this->groupFromRecordedStats($user, $wilayah);
+        $fromChats = $this->groupFromChatPairs($user, $year, $month, $wilayah);
 
         // Gabungkan semua items
         $allItems = $fromChats->concat($fromRecorded);
-        
+
         // Filter blacklist terlebih dahulu
         $allItems = $allItems->filter(function ($item) use ($blacklist) {
-            $hash = md5($this->normalize($item['question'])) . '|' . md5($this->normalize($item['answer']));
-            return !in_array($hash, $blacklist);
+            $hash = md5($this->normalize($item['question'])).'|'.md5($this->normalize($item['answer']));
+
+            return ! in_array($hash, $blacklist);
         });
-        
+
         // Deduplicate berdasarkan PERTANYAAN saja (bukan question+answer)
         // Jika pertanyaan sama tapi jawaban beda, ambil yang frequency tertinggi
         $deduplicated = $allItems
-            ->groupBy(function($item) {
+            ->groupBy(function ($item) {
                 return md5($this->normalize($item['question']));
             })
-            ->map(function($group) {
+            ->map(function ($group) {
                 // Jika hanya 1 item, return as-is
                 if ($group->count() === 1) {
                     return $group->first();
                 }
-                
+
                 // Ada multiple items dengan pertanyaan yang sama tapi jawaban beda
                 // Ambil yang frequency tertinggi sebagai representatif
                 return $group->sortByDesc('frequency')->first();
@@ -172,7 +175,7 @@ class RepeatedQuestionService
             ->sortByDesc('frequency')
             ->values()
             ->take(40);
-        
+
         return $deduplicated;
     }
 
@@ -183,17 +186,17 @@ class RepeatedQuestionService
     {
         return RepeatedQuestionStat::query()
             ->when($wilayah && $wilayah !== 'Semua Wilayah', function ($q) use ($wilayah) {
-                $q->whereHas('user', function($uq) use ($wilayah) {
+                $q->whereHas('user', function ($uq) use ($wilayah) {
                     if ($wilayah === 'BPS Provinsi Kepulauan Bangka Belitung') {
                         $uq->where('wilayah', $wilayah)
-                           ->orWhere('wilayah', 'Provinsi Kepulauan Bangka Belitung');
+                            ->orWhere('wilayah', 'Provinsi Kepulauan Bangka Belitung');
                     } else {
                         $uq->where('wilayah', $wilayah);
                     }
                 });
             }, function ($q) use ($user) {
                 if (! $user->isProvinsi()) {
-                    $q->whereHas('user', fn($uq) => $uq->where('wilayah', $user->wilayah));
+                    $q->whereHas('user', fn ($uq) => $uq->where('wilayah', $user->wilayah));
                 }
             })
             ->where(function ($q) {
@@ -208,7 +211,7 @@ class RepeatedQuestionService
                 // OPTIMIZATION: Don't call sampleVariationsForGroup() here
                 // It causes N+1 query problem (40 stats × 500 queries each = 20,000 queries!)
                 // Instead, generate simple variations from the question itself
-                
+
                 $base = $r->question_sample;
                 $samples = collect([
                     $base,
@@ -216,28 +219,30 @@ class RepeatedQuestionService
                     preg_replace('/^(mau tanya|mau nanya|tanya|nanya)\s+/i', 'Tolong info ', $base),
                     preg_replace('/^(bagaimana|apakah|dimana|kapan|berapa)\s+/i', 'Tolong info ', $base),
                     preg_replace('/\?\s*$/', ', mohon dibantu informasi detailnya', $base),
-                ])->filter(fn($s) => !empty(trim($s)))
-                  ->unique()
-                  ->take(3)
-                  ->values();
-                
+                ])->filter(fn ($s) => ! empty(trim($s)))
+                    ->unique()
+                    ->take(3)
+                    ->values();
+
+                $frequency = max($r->hit_count, $r->contact_count);
+                $contactCount = (int) ($r->contact_count ?? 0);
+
                 return [
-                    'id'             => $r->id,
-                    'source'         => 'recorded',
-                    'group_type'     => ($r->contact_count ?? 0) >= 2 ? 'multi_contact' : 'same_answer',
-                    'question'       => $r->question_sample,
-                    'answer'         => $r->answer_sample ?: '(belum ada jawaban tercatat)',
-                    'frequency'      => max($r->hit_count, $r->contact_count),
-                    'contact_count'  => (int) ($r->contact_count ?? 0),
-                    'category'       => ChatCategory::detect($r->question_sample),
+                    'id' => $r->id,
+                    'source' => 'recorded',
+                    'group_type' => $contactCount >= 2 ? 'multi_contact' : 'same_answer',
+                    'question' => $r->question_sample,
+                    'answer' => $r->answer_sample ?: '(belum ada jawaban tercatat)',
+                    'frequency' => $frequency,
+                    'contact_count' => $contactCount,
+                    'confidence' => FaqConfidence::forCluster((int) $frequency, $contactCount, $samples->count()),
+                    'category' => ChatCategory::detect($r->question_sample),
                     'answer_context' => ChatCategory::detect($r->answer_sample ?: ''),
-                    'samples'        => $samples->toArray(),
-                    'period'         => $r->updated_at?->translatedFormat('F Y') ?? now()->translatedFormat('F Y'),
+                    'samples' => $samples->toArray(),
+                    'period' => $r->updated_at?->translatedFormat('F Y') ?? now()->translatedFormat('F Y'),
                 ];
             });
     }
-
-
 
     /**
      * @return Collection<int, array<string, mixed>>
@@ -246,10 +251,10 @@ class RepeatedQuestionService
     {
         $messages = Chat::query()
             ->when($wilayah && $wilayah !== 'Semua Wilayah', function ($q) use ($wilayah) {
-                $q->whereHas('user', function($uq) use ($wilayah) {
+                $q->whereHas('user', function ($uq) use ($wilayah) {
                     if ($wilayah === 'BPS Provinsi Kepulauan Bangka Belitung') {
                         $uq->where('wilayah', $wilayah)
-                           ->orWhere('wilayah', 'Provinsi Kepulauan Bangka Belitung');
+                            ->orWhere('wilayah', 'Provinsi Kepulauan Bangka Belitung');
                     } else {
                         $uq->where('wilayah', $wilayah);
                     }
@@ -274,42 +279,42 @@ class RepeatedQuestionService
         $groups = [];
 
         foreach ($pairs as $pair) {
-            $normAnswer  = $this->normalize($pair['answer']);
+            $normAnswer = $this->normalize($pair['answer']);
             $questionCtx = ChatCategory::detect($pair['question']);
-            $answerCtx   = ChatCategory::detect($pair['answer']);
+            $answerCtx = ChatCategory::detect($pair['answer']);
 
             if (strlen($normAnswer) < 8) {
                 continue;
             }
 
             // Kelompok jawaban sama (teks jawaban identik setelah normalisasi)
-            $answerKey = 'ans:' . md5($normAnswer);
+            $answerKey = 'ans:'.md5($normAnswer);
             if (! isset($groups[$answerKey])) {
                 $groups[$answerKey] = [
-                    'group_type'     => 'same_answer',
-                    'answer'         => $pair['answer'],
+                    'group_type' => 'same_answer',
+                    'answer' => $pair['answer'],
                     'answer_context' => $answerCtx,
-                    'category'       => $questionCtx,
-                    'questions'      => [],
-                    'contacts'       => [],
+                    'category' => $questionCtx,
+                    'questions' => [],
+                    'contacts' => [],
                 ];
             }
             $groups[$answerKey]['questions'][] = $pair['question'];
-            $groups[$answerKey]['contacts'][]  = $pair['contact_number'];
+            $groups[$answerKey]['contacts'][] = $pair['contact_number'];
 
-            $contextKey = 'ctx:' . $questionCtx . '|' . $answerCtx . '|' . md5(mb_substr($normAnswer, 0, 120));
+            $contextKey = 'ctx:'.$questionCtx.'|'.$answerCtx.'|'.md5(mb_substr($normAnswer, 0, 120));
             if (! isset($groups[$contextKey])) {
                 $groups[$contextKey] = [
-                    'group_type'     => 'same_context',
-                    'answer'         => $pair['answer'],
+                    'group_type' => 'same_context',
+                    'answer' => $pair['answer'],
                     'answer_context' => $answerCtx,
-                    'category'       => $questionCtx,
-                    'questions'      => [],
-                    'contacts'       => [],
+                    'category' => $questionCtx,
+                    'questions' => [],
+                    'contacts' => [],
                 ];
             }
             $groups[$contextKey]['questions'][] = $pair['question'];
-            $groups[$contextKey]['contacts'][]  = $pair['contact_number'];
+            $groups[$contextKey]['contacts'][] = $pair['contact_number'];
         }
 
         $emittedAnswerHashes = [];
@@ -317,9 +322,9 @@ class RepeatedQuestionService
         return collect($groups)
             ->map(function (array $g, string $key) use (&$emittedAnswerHashes) {
                 $uniqueQuestions = array_values(array_unique($g['questions']));
-                $uniqueContacts  = array_values(array_unique(array_filter($g['contacts'] ?? [])));
-                $frequency       = count($g['questions']);
-                $contactCount    = count($uniqueContacts);
+                $uniqueContacts = array_values(array_unique(array_filter($g['contacts'] ?? [])));
+                $frequency = count($g['questions']);
+                $contactCount = count($uniqueContacts);
 
                 if ($frequency < self::MIN_FREQUENCY && $contactCount < self::MIN_FREQUENCY) {
                     return null;
@@ -336,18 +341,21 @@ class RepeatedQuestionService
                     $emittedAnswerHashes[$answerHash] = true;
                 }
 
+                $effectiveFrequency = max($frequency, $contactCount);
+
                 return [
-                    'id'             => Str::uuid()->toString(),
-                    'source'         => 'database',
-                    'group_type'     => $contactCount >= 2 ? 'multi_contact' : $g['group_type'],
-                    'question'       => $this->pickRepresentativeQuestion($uniqueQuestions),
-                    'answer'         => $g['answer'],
-                    'frequency'      => max($frequency, $contactCount),
-                    'contact_count'  => $contactCount,
-                    'category'       => $g['category'],
+                    'id' => Str::uuid()->toString(),
+                    'source' => 'database',
+                    'group_type' => $contactCount >= 2 ? 'multi_contact' : $g['group_type'],
+                    'question' => $this->pickRepresentativeQuestion($uniqueQuestions),
+                    'answer' => $g['answer'],
+                    'frequency' => $effectiveFrequency,
+                    'contact_count' => $contactCount,
+                    'confidence' => FaqConfidence::forCluster((int) $effectiveFrequency, $contactCount, count($uniqueQuestions)),
+                    'category' => $g['category'],
                     'answer_context' => $g['answer_context'],
-                    'samples'        => array_slice($uniqueQuestions, 0, 8),
-                    'period'         => now()->translatedFormat('F Y'),
+                    'samples' => array_slice($uniqueQuestions, 0, 8),
+                    'period' => now()->translatedFormat('F Y'),
                 ];
             })
             ->filter()
@@ -355,12 +363,12 @@ class RepeatedQuestionService
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, Chat>  $messages
+     * @param  Collection<int, Chat>  $messages
      * @return list<array{question: string, answer: string, contact_number: string}>
      */
     private function extractQuestionAnswerPairs(Collection $messages): array
     {
-        $pairs     = [];
+        $pairs = [];
         $byContact = $messages->groupBy('contact_number');
 
         foreach ($byContact as $contactNumber => $contactMessages) {
@@ -368,19 +376,19 @@ class RepeatedQuestionService
                 // PRIORITAS 1: Jika outbound memiliki replied_to_id, gunakan itu
                 if ($msg->direction === 'outbound' && $msg->replied_to_id) {
                     $repliedTo = $contactMessages->firstWhere('id', $msg->replied_to_id);
-                    
+
                     if ($repliedTo && $repliedTo->direction === 'inbound') {
                         $questionText = $this->extractMessageText($repliedTo);
                         $answerText = trim($msg->message ?? '');
-                        
+
                         // Filter: Skip non-questions (lirik lagu, spam, dll)
                         // AND check semantic match (prevent "link" question paired with "address" answer)
-                        if ($this->isValidQuestion($questionText) 
-                            && strlen($answerText) >= 8 
+                        if ($this->isValidQuestion($questionText)
+                            && strlen($answerText) >= 8
                             && $this->isSemanticMatch($questionText, $answerText)) {
                             $pairs[] = [
-                                'question'       => $questionText,
-                                'answer'         => $answerText,
+                                'question' => $questionText,
+                                'answer' => $answerText,
                                 'contact_number' => (string) $contactNumber,
                             ];
                         }
@@ -398,39 +406,40 @@ class RepeatedQuestionService
             foreach ($contactMessages as $msg) {
                 if ($msg->direction === 'inbound') {
                     $text = $this->extractMessageText($msg);
-                    
+
                     if ($this->isSystemPlaceholder($text)) {
                         continue;
                     }
-                    
+
                     // Filter: Skip non-questions
                     if ($this->isValidQuestion($text) && strlen($text) >= 5) {
                         $pendingInbound = $text;
                         $pendingInboundId = $msg->id;
                     }
+
                     continue;
                 }
 
                 if ($msg->direction === 'outbound' && $pendingInbound !== null) {
                     // Skip jika sudah dipasangkan via replied_to_id di atas
                     $alreadyPaired = collect($pairs)->contains(function ($pair) use ($pendingInbound, $msg) {
-                        return $pair['question'] === $pendingInbound 
+                        return $pair['question'] === $pendingInbound
                             && $this->normalize($pair['answer']) === $this->normalize($msg->message ?? '');
                     });
 
-                    if (!$alreadyPaired) {
+                    if (! $alreadyPaired) {
                         $answer = trim($msg->message ?? '');
-                        
+
                         // Validate: answer must be long enough AND semantically match
                         if (strlen($answer) >= 8 && $this->isSemanticMatch($pendingInbound, $answer)) {
                             $pairs[] = [
-                                'question'        => $pendingInbound,
-                                'answer'          => $answer,
-                                'contact_number'  => (string) $contactNumber,
+                                'question' => $pendingInbound,
+                                'answer' => $answer,
+                                'contact_number' => (string) $contactNumber,
                             ];
                         }
                     }
-                    
+
                     $pendingInbound = null;
                     $pendingInboundId = null;
                 }
@@ -446,11 +455,11 @@ class RepeatedQuestionService
     private function extractMessageText(Chat $msg): string
     {
         $text = trim($msg->message ?? '');
-        
+
         if ($msg->message_type === 'audio' && $msg->transcription) {
             $text = trim($msg->transcription);
         }
-        
+
         return $text;
     }
 
@@ -461,7 +470,7 @@ class RepeatedQuestionService
     private function isValidQuestion(string $text): bool
     {
         $trimmed = trim($text);
-        
+
         // Reject jika terlalu pendek
         if (mb_strlen($trimmed) < 4) {
             return false;
@@ -494,7 +503,7 @@ class RepeatedQuestionService
             'tabel', 'grafik', 'angka', 'persentase', 'jumlah penduduk',
             'berita resmi statistik', 'brs', 'unduh', 'download', 'akses data',
             'rilis', 'jadwal rilis', 'pelayanan', 'konsultasi', 'janji temu',
-            'webmail', 'romawi', 'silika', 'dashboard', 'indeks', 'pst'
+            'webmail', 'romawi', 'silika', 'dashboard', 'indeks', 'pst',
         ];
 
         $hasRelevantKeyword = false;
@@ -506,7 +515,7 @@ class RepeatedQuestionService
         }
 
         // Jika pendek (di bawah 12 karakter), WAJIB ada kata kunci BPS
-        if (mb_strlen($lower) < 12 && !$hasRelevantKeyword) {
+        if (mb_strlen($lower) < 12 && ! $hasRelevantKeyword) {
             return false;
         }
 
@@ -542,9 +551,9 @@ class RepeatedQuestionService
         );
         $hasQuestionMark = str_contains($text, '?');
 
-        // Harus relevan dengan BPS DAN (punya kata tanya/tanda tanya), 
+        // Harus relevan dengan BPS DAN (punya kata tanya/tanda tanya),
         // ATAU pesan cukup panjang (>25 char) dan relevan dengan BPS
-        return ($hasRelevantKeyword && ($hasQuestionWord || $hasQuestionMark)) 
+        return ($hasRelevantKeyword && ($hasQuestionWord || $hasQuestionMark))
             || ($hasRelevantKeyword && mb_strlen($lower) >= 25);
     }
 
@@ -560,20 +569,20 @@ class RepeatedQuestionService
         // RULE 1: Jika tanya "link", "website", "url" → jawaban harus ada "http" atau "www"
         if (preg_match('/(link|website|web\s+bps|url|situs)/i', $qLower)) {
             $hasUrl = preg_match('/(https?:\/\/|www\.)/i', $answer);
-            
-            if (!$hasUrl) {
+
+            if (! $hasUrl) {
                 return false; // Tanya link tapi jawaban bukan URL → MISMATCH
             }
         }
 
         // RULE 2: Jika tanya "alamat", "lokasi" (tanpa "link"/"web") → jawaban harus alamat fisik
-        if (preg_match('/(alamat|lokasi|kantor|gedung|tempat)/i', $qLower) 
-            && !preg_match('/(link|website|web|url)/i', $qLower)) {
-            
+        if (preg_match('/(alamat|lokasi|kantor|gedung|tempat)/i', $qLower)
+            && ! preg_match('/(link|website|web|url)/i', $qLower)) {
+
             $isPhysicalAddress = preg_match('/(jalan|jl\.|kompleks|komplek|kelurahan|kecamatan|kota|kabupaten)/i', $answer);
             $isUrl = preg_match('/(https?:\/\/|www\.)/i', $answer);
-            
-            if ($isUrl && !$isPhysicalAddress) {
+
+            if ($isUrl && ! $isPhysicalAddress) {
                 return false; // Tanya alamat fisik tapi dijawab URL → MISMATCH
             }
         }
@@ -583,8 +592,8 @@ class RepeatedQuestionService
             $hasEmail = str_contains($answer, '@');
             $isUrl = preg_match('/(https?:\/\/)/i', $answer);
             $isPhone = preg_match('/\b0\d{2,3}[-\s]?\d{6,}/i', $answer);
-            
-            if (!$hasEmail && ($isUrl || $isPhone)) {
+
+            if (! $hasEmail && ($isUrl || $isPhone)) {
                 return false; // Tanya email tapi dijawab bukan email → MISMATCH
             }
         }
@@ -594,8 +603,8 @@ class RepeatedQuestionService
             $hasPhone = preg_match('/\b0\d{2,3}[-\s]?\d{6,}/i', $answer); // Format: 0717-xxx atau 0717 xxx
             $isUrl = preg_match('/(https?:\/\/)/i', $answer);
             $isEmail = str_contains($answer, '@');
-            
-            if (!$hasPhone && ($isUrl || $isEmail)) {
+
+            if (! $hasPhone && ($isUrl || $isEmail)) {
                 return false; // Tanya telepon tapi dijawab bukan nomor → MISMATCH
             }
         }
@@ -614,10 +623,10 @@ class RepeatedQuestionService
         ?string $answerContext = null,
         int $limit = 10,
     ): Collection {
-        $normAnswer      = $this->normalize($answer);
+        $normAnswer = $this->normalize($answer);
         $questionContext ??= ChatCategory::detect($representativeQuestion);
-        $answerContext   ??= ChatCategory::detect($answer);
-        $answerCoreHash  = md5(mb_substr($normAnswer, 0, 120));
+        $answerContext ??= ChatCategory::detect($answer);
+        $answerCoreHash = md5(mb_substr($normAnswer, 0, 120));
 
         return Chat::query()
             ->when(! $user->isProvinsi(), fn ($q) => $q->where('wilayah', $user->wilayah))

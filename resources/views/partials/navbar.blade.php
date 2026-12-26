@@ -40,6 +40,7 @@
 <div class="hidden md:flex items-center gap-3">
 
     {{-- WA Status pill --}}
+    <button type="button" @click="$store.theme.toggle()" class="btn btn-ghost btn-sm" aria-label="Ganti tema terang atau gelap">◐ Tema</button>
     <div id="wa-status-dot"
          class="hidden sm:flex items-center gap-2 px-3 py-2 rounded-xl bg-[--surface-2] border border-[--border] text-xs font-semibold text-[--text-muted] transition-all">
         <span class="w-2 h-2 rounded-full bg-[--border]"></span>

@@ -17,13 +17,32 @@ const logger  = require('../utils/logger');
 const { validateSessionKey } = require('../middleware/auth');
 
 // Multer: memory storage, max 25MB
+const ALLOWED_MIME = new Set([
+    'image/jpeg', 'image/png', 'image/gif', 'image/webp',
+    'video/mp4', 'video/webm', 'video/quicktime',
+    'audio/ogg', 'audio/opus', 'audio/mpeg', 'audio/mp4', 'audio/wav', 'audio/aac', 'audio/webm',
+    'application/pdf', 'text/plain', 'text/csv',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'application/zip', 'application/x-zip-compressed',
+]);
+
 const upload = multer({
     storage: multer.memoryStorage(),
     limits : { fileSize: 25 * 1024 * 1024 },
     fileFilter: (req, file, cb) => {
-        const allowed = /jpeg|jpg|png|gif|webp|mp4|pdf|doc|docx|ogg|mp3|m4a|opus|wav|aac/;
+        const allowedExt = /^(jpeg|jpg|png|gif|webp|mp4|webm|mov|pdf|doc|docx|xls|xlsx|ppt|pptx|txt|csv|zip|ogg|mp3|m4a|opus|wav|aac)$/;
         const ext = path.extname(file.originalname).toLowerCase().replace('.', '');
-        allowed.test(ext) ? cb(null, true) : cb(new Error(`Tipe file tidak didukung: ${ext}`));
+        const mime = String(file.mimetype || '').toLowerCase();
+
+        if (!allowedExt.test(ext) || !ALLOWED_MIME.has(mime)) {
+            return cb(new Error(`Tipe file tidak didukung: ${ext || '?'} (${mime || '?'})`));
+        }
+        cb(null, true);
     },
 });
 
@@ -53,6 +72,28 @@ router.post('/:sessionKey/send', validateSessionKey, async (req, res) => {
     } catch (err) {
         log.error(`send error: ${err.message}`);
         return res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// POST /session/:sessionKey/typing
+// C3 — kirim indikator "sedang mengetik" (best-effort)
+// Body: { to: "628xxx" }
+// ──────────────────────────────────────────────────────────────────────────────
+router.post('/:sessionKey/typing', validateSessionKey, async (req, res) => {
+    const { sessionKey } = req.params;
+    const { to } = req.body || {};
+
+    if (!to) {
+        return res.status(400).json({ success: false, error: "'to' wajib diisi" });
+    }
+
+    try {
+        const sent = await sm.sendTyping(sessionKey, to);
+        return res.json({ success: true, typing: sent });
+    } catch (err) {
+        logger.session(sessionKey).debug(`typing error: ${err.message}`);
+        return res.json({ success: true, typing: false });
     }
 });
 

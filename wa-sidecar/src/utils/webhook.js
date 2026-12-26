@@ -3,6 +3,7 @@
 const axios  = require('axios');
 const logger = require('./logger');
 const { isDuplicate } = require('./messageDedup');
+const redisBus = require('./redisBus');
 
 const LARAVEL_WEBHOOK_URL = process.env.LARAVEL_WEBHOOK_URL;
 const WA_SECRET           = process.env.WA_SECRET;
@@ -47,7 +48,7 @@ async function sendIncoming(payload) {
     // =========================
     // DEDUPLICATION CHECK ✅
     // =========================
-    const messageId = payload.message_id || (payload.raw_message && payload.raw_message.id && payload.raw_message.id.id) || '';
+    const messageId = payload.wa_message_id || payload.message_id || (payload.raw_message && payload.raw_message.id && payload.raw_message.id.id) || '';
     if (isDuplicate(
         payload.session_key,
         payload.contact_number,
@@ -61,24 +62,7 @@ async function sendIncoming(payload) {
     // =========================
     // DEBUG
     // =========================
-    log.info(`RAW CONTACT: ${payload.contact_number}`);
-
-    if (payload.raw_message) {
-        try {
-            log.info(
-                `RAW MSG DATA: ${JSON.stringify({
-                    from: payload.raw_message.from,
-                    author: payload.raw_message.author,
-                    participant: payload.raw_message.participant,
-                    data: payload.raw_message._data || {}
-                })}`
-            );
-        } catch (e) {}
-    }
-
-    log.info(
-        `📨 Pesan ${payload.message_type} dari ${payload.contact_number}: "${String(payload.message).substring(0, 50)}..."`
-    );
+    log.info(`📨 Pesan ${payload.message_type} diteruskan ke antrean Laravel`);
 
     // background send
     sendWithRetry(payload, log).catch(err => {
@@ -256,7 +240,29 @@ function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+/**
+ * Kirim event status session (ready, qr, disconnected, auth_failed) ke Laravel (C5/C6).
+ * Best-effort; kegagalan tidak boleh menghentikan sidecar.
+ */
+async function sendSessionEvent(sessionKey, event, extra = {}) {
+    // C1 — publikasikan juga ke Redis agar Laravel bisa memproses realtime (wa:listen-events)
+    await redisBus.publishEvent(event, { session_key: sessionKey, ...extra });
+
+    try {
+        const res = await webhookClient.post('/api/wa/session-event', {
+            session_key: sessionKey,
+            event,
+            ...extra,
+        });
+        return res.status >= 200 && res.status < 300;
+    } catch (err) {
+        logger.warn(`[${sessionKey}] Gagal kirim session-event '${event}': ${err.message}`);
+        return false;
+    }
+}
+
 module.exports = {
     sendIncoming,
+    sendSessionEvent,
     cleanNumber,
 };

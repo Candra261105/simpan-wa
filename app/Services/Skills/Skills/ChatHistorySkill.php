@@ -6,7 +6,7 @@ use App\Models\Chat;
 use App\Services\Skills\ContextBag;
 use App\Services\Skills\SkillInterface;
 use App\Services\Skills\SkillResult;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
 class ChatHistorySkill implements SkillInterface
@@ -50,7 +50,7 @@ class ChatHistorySkill implements SkillInterface
                 }
             }
 
-            if (!$bestMatch) {
+            if (! $bestMatch) {
                 return new SkillResult(['found' => false, 'skillName' => $this->name()]);
             }
 
@@ -66,36 +66,46 @@ class ChatHistorySkill implements SkillInterface
             ]);
 
         } catch (\Throwable $e) {
-            Log::warning('[ChatHistorySkill] Error: ' . $e->getMessage());
+            Log::warning('[ChatHistorySkill] Error: '.$e->getMessage());
+
             return new SkillResult(['found' => false, 'skillName' => $this->name()]);
         }
     }
 
-    public function learn(Chat $question, Chat $answer, bool $wasHelpful): void
-    {
-    }
+    public function learn(Chat $question, Chat $answer, bool $wasHelpful): void {}
 
-    private function loadChatPairs(ContextBag $context): \Illuminate\Support\Collection
+    private function loadChatPairs(ContextBag $context): Collection
     {
         $wilayah = $context->wilayah;
 
-        $query = DB::table('chats as q')
-            ->join('chats as a', function ($join) {
-                $join->on('q.contact_number', '=', 'a.contact_number')
-                     ->whereRaw('a.timestamp > q.timestamp')
-                     ->whereRaw('a.timestamp <= DATE_ADD(q.timestamp, INTERVAL 30 MINUTE)');
-            })
-            ->where('q.direction', 'inbound')
-            ->where('a.direction', 'outbound')
-            ->whereNotNull('a.message')
-            ->where(DB::raw('LENGTH(a.message)'), '>=', 20)
-            ->select('q.message as question', 'a.message as answer', 'q.timestamp');
+        // Ambil chat lalu dekripsi lewat cast Eloquent (kolom message terenkripsi).
+        $chats = Chat::query()
+            ->whereIn('direction', ['inbound', 'outbound'])
+            ->when($wilayah, fn ($q) => $q->where('wilayah', $wilayah))
+            ->select(['id', 'contact_number', 'direction', 'message', 'timestamp', 'replied_to_id'])
+            ->orderByDesc('timestamp')
+            ->limit(1000)
+            ->get();
 
-        if ($wilayah) {
-            $query->where('q.wilayah', $wilayah);
+        $outboundById = $chats->where('direction', 'outbound')->keyBy('id');
+        $pairs = [];
+
+        foreach ($chats as $chat) {
+            if ($chat->direction !== 'inbound' || ! $chat->replied_to_id) {
+                continue;
+            }
+            $answer = $outboundById->get($chat->replied_to_id);
+            if (! $answer || mb_strlen((string) $answer->message) < 20) {
+                continue;
+            }
+            $pairs[] = (object) [
+                'question' => $chat->message,
+                'answer' => $answer->message,
+                'timestamp' => $chat->timestamp,
+            ];
         }
 
-        return $query->limit(500)->get();
+        return collect(array_slice($pairs, 0, 500));
     }
 
     private function contextBonus(string $question, ContextBag $context): float
@@ -119,14 +129,18 @@ class ChatHistorySkill implements SkillInterface
 
     private function similarityScore(string $a, string $b): float
     {
-        if ($a === '' || $b === '') return 0.0;
-        if ($a === $b) return 1.0;
+        if ($a === '' || $b === '') {
+            return 0.0;
+        }
+        if ($a === $b) {
+            return 1.0;
+        }
 
         similar_text($a, $b, $percent);
         $score1 = $percent / 100;
 
-        $wordsA = array_filter(explode(' ', $a), fn($w) => mb_strlen($w) >= 3);
-        $wordsB = array_filter(explode(' ', $b), fn($w) => mb_strlen($w) >= 3);
+        $wordsA = array_filter(explode(' ', $a), fn ($w) => mb_strlen($w) >= 3);
+        $wordsB = array_filter(explode(' ', $b), fn ($w) => mb_strlen($w) >= 3);
 
         $score2 = 0.0;
         if (count($wordsA) > 0 && count($wordsB) > 0) {
@@ -147,6 +161,7 @@ class ChatHistorySkill implements SkillInterface
         }
 
         $finalScore = max($score1 * 0.4 + $score2 * 0.6, $score2);
+
         return min(1.0, $finalScore);
     }
 
@@ -155,6 +170,7 @@ class ChatHistorySkill implements SkillInterface
         $text = mb_strtolower(trim($text));
         $text = preg_replace('/[^\p{L}\p{N}\s]/u', ' ', $text);
         $text = preg_replace('/\s+/u', ' ', $text);
+
         return trim($text);
     }
 }

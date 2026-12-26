@@ -59,7 +59,7 @@
             <div class="spinner mx-auto mb-4"></div>
             <p class="text-slate-700 font-semibold text-sm">Menunggu QR Code...</p>
             <p class="text-slate-500 text-xs mt-2 max-w-xs mx-auto leading-relaxed">
-                Chrome sedang memuat WhatsApp Web (biasanya 30–90 detik di Windows).
+                Chromium sedang memuat WhatsApp Web (biasanya 30–90 detik).
                 Halaman ini akan memperbarui otomatis.
             </p>
             <p class="text-xs text-slate-400 mt-3 font-mono" x-text="'Status: ' + (waStatus || 'initializing')"></p>
@@ -86,6 +86,10 @@
                         <span class="w-2 h-2 bg-green-500 rounded-full pulse-dot"></span>
                         Siap menerima pesan
                     </span>
+                </div>
+                <div class="flex justify-between text-sm" x-show="lastStatusEvent">
+                    <span class="text-slate-500">Peristiwa terakhir</span>
+                    <span class="font-mono text-[11px] text-slate-600" x-text="lastStatusEvent + (lastStatusAt ? ' • ' + new Date(lastStatusAt).toLocaleTimeString('id-ID') : '')"></span>
                 </div>
             </div>
 
@@ -166,16 +170,16 @@
         <div x-show="qrCode && !status.connected" class="text-center">
             <p class="text-slate-600 text-sm mb-3 font-medium">Scan QR Code dengan WhatsApp HP wilayah</p>
             <div class="inline-block p-4 bg-white border-2 rounded-2xl shadow-lg mb-3" style="border-color: var(--brand-soft);">
-                <img :src="`data:image/png;base64,${qrCode}`" alt="QR Code"
+                <img :src="`data:image/png;base64,${qrCode}`" :key="qrKey" alt="QR Code"
                      class="w-56 h-56 object-contain mx-auto">
             </div>
             <div class="mb-4">
-                <p class="text-xs text-slate-400 mb-1">QR Code berlaku 60 detik</p>
+                <p class="text-xs text-slate-400 mb-1">QR Code berlaku 60 detik — diperbarui otomatis</p>
                 <div class="h-1 bg-slate-100 rounded-full overflow-hidden max-w-xs mx-auto">
-                    <div class="h-full rounded-full" style="background: var(--brand); animation: qrCountdown 60s linear forwards" id="qr-progress"></div>
+                    <div class="h-full rounded-full" :key="'bar-' + qrKey" style="background: var(--brand); animation: qrCountdown 60s linear forwards" id="qr-progress"></div>
                 </div>
             </div>
-            <p class="text-xs text-slate-400 mb-4">Status dicek otomatis setiap 5 detik</p>
+            <p class="text-xs text-slate-400 mb-4">Status &amp; QR dicek otomatis setiap 5 detik</p>
             <button @click="connect()" class="btn btn-outline w-full justify-center">
                 🔄 Refresh QR Code
             </button>
@@ -264,6 +268,9 @@ function waPage() {
         loading: true, actioning: false, errorMsg: null,
         status: { connected: false, wa_number: null, wa_name: null, wilayah: null },
         qrCode: null, waitingQr: false, waStatus: null,
+        qrKey: 0, qrFetchedAt: 0, qrRefreshing: false,
+        wasConnected: false,
+        lastStatusEvent: null, lastStatusAt: null,
         pollTimer: null, qrPollTimer: null, qrPollAttempts: 0,
 
         async init() {
@@ -284,33 +291,72 @@ function waPage() {
             try {
                 const r    = await apiFetch('/api/whatsapp/status');
                 const data = await r.json();
-                this.status   = data;
-                this.waStatus = data.status || null;
+                this.status          = data;
+                this.waStatus        = data.status || null;
+                this.lastStatusEvent = data.last_status_event || this.lastStatusEvent;
+                this.lastStatusAt    = data.last_status_at || this.lastStatusAt;
                 if (data.error) this.errorMsg = data.error;
                 if (['error', 'auth_failed'].includes(this.waStatus)) this.waitingQr = false;
-                
-                // PERBAIKAN: Jangan auto-set QR code dari status check
-                // QR hanya muncul setelah user klik "Hubungkan"
-                // const qr = this.pickQr(data);
-                // if (qr) {
-                //     this.qrCode    = qr;
-                //     this.waitingQr = false;
-                // }
-                
+
                 if (data.connected) {
+                    if (!this.wasConnected) {
+                        toast('WhatsApp wilayah terhubung!', 'success');
+                    }
+                    this.wasConnected = true;
                     this.stopPolling();
                     this.qrCode    = null;
                     this.waitingQr = false;
                     this.errorMsg  = null;
-                } 
-                // Hapus auto-polling untuk QR code yang sudah ada sebelumnya
-                // else if (this.qrCode) {
-                //     this.scheduleStatusPoll();
-                // }
+                    // Muat ulang ringan agar info nomor/nama terbaru tampil
+                    if (!this.status.wa_number && data.wa_number) this.status = data;
+                } else {
+                    this.wasConnected = false;
+
+                    // QR dari status event (C6): tampilkan/refresh otomatis bila berubah
+                    const qr = this.pickQr(data);
+                    if (qr && this.qrCode && qr !== this.qrCode) {
+                        this.qrCode = qr;
+                        this.qrKey++;
+                        this.qrFetchedAt = Date.now();
+                        toast('QR Code diperbarui', 'info', 2500);
+                    }
+
+                    // Lanjutkan polling status selama menunggu QR / proses koneksi
+                    const waitingStates = ['qr', 'initializing', 'connecting', 'starting', 'waiting_qr'];
+                    if (this.qrCode || this.waitingQr || waitingStates.includes(this.waStatus)) {
+                        this.scheduleStatusPoll();
+                    }
+
+                    // Refresh QR sebelum kedaluwarsa (60 detik)
+                    if (this.qrCode && !this.qrRefreshing && Date.now() - this.qrFetchedAt > 45000) {
+                        await this.refreshQr();
+                    }
+                }
             } catch (e) {
                 this.errorMsg = 'Tidak dapat menghubungi server. Pastikan Laravel & WA Sidecar berjalan.';
             } finally {
                 this.loading = false;
+            }
+        },
+
+        async refreshQr() {
+            this.qrRefreshing = true;
+            try {
+                const r = await apiFetch('/api/whatsapp/qr');
+                const data = await r.json();
+                if (data.connected) {
+                    await this.checkStatus();
+                    return;
+                }
+                const qr = this.pickQr(data);
+                if (qr && qr !== this.qrCode) {
+                    this.qrCode = qr;
+                    this.qrKey++;
+                    this.qrFetchedAt = Date.now();
+                }
+            } catch (e) {
+            } finally {
+                this.qrRefreshing = false;
             }
         },
 
@@ -362,6 +408,8 @@ function waPage() {
                 const qr = this.pickQr(data);
                 if (qr) {
                     this.qrCode    = qr;
+                    this.qrKey++;
+                    this.qrFetchedAt = Date.now();
                     this.waitingQr = false;
                     this.errorMsg  = null;
                     clearInterval(this.qrPollTimer);
@@ -385,6 +433,8 @@ function waPage() {
                 const qr = this.pickQr(data);
                 if (qr) {
                     this.qrCode    = qr;
+                    this.qrKey++;
+                    this.qrFetchedAt = Date.now();
                     this.waitingQr = false;
                     toast('QR Code siap, silakan scan!', 'success', 6000);
                     this.scheduleStatusPoll();

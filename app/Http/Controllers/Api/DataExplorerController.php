@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api;
 
 use App\Exports\DataExplorerSearchExport;
 use App\Http\Controllers\Controller;
-use App\Models\AiOperation;
 use App\Models\Chat;
 use App\Models\MessageTag;
 use App\Services\AiWorkflowService;
@@ -12,9 +11,9 @@ use App\Services\KnowledgeBaseService;
 use App\Services\MessageEnrichmentService;
 use App\Support\PeriodFilter;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -29,16 +28,16 @@ class DataExplorerController extends Controller
     public function search(Request $request): JsonResponse
     {
         $request->validate([
-            'query'          => 'nullable|string|max:200',
-            'intent'         => 'nullable|string|max:60',
-            'sentiment'      => 'nullable|in:positif,netral,negatif',
-            'urgency'        => 'nullable|in:rendah,sedang,tinggi',
-            'wilayah'        => 'nullable|string|max:100',
-            'contact'        => 'nullable|string|max:30',
-            'date_from'      => 'nullable|date',
-            'date_to'        => 'nullable|date|after_or_equal:date_from',
-            'limit'          => 'nullable|integer|min:1|max:100',
-            'page'           => 'nullable|integer|min:1',
+            'query' => 'nullable|string|max:200',
+            'intent' => 'nullable|string|max:60',
+            'sentiment' => 'nullable|in:positif,netral,negatif',
+            'urgency' => 'nullable|in:rendah,sedang,tinggi',
+            'wilayah' => 'nullable|string|max:100',
+            'contact' => 'nullable|string|max:30',
+            'date_from' => 'nullable|date',
+            'date_to' => 'nullable|date|after_or_equal:date_from',
+            'limit' => 'nullable|integer|min:1|max:100',
+            'page' => 'nullable|integer|min:1',
         ]);
 
         $user = $request->user();
@@ -47,7 +46,7 @@ class DataExplorerController extends Controller
 
         $q = Chat::inbound()->with('tags');
 
-        if ($user && !$user->isProvinsi()) {
+        if ($user && ! $user->isProvinsi()) {
             $q->where('wilayah', $user->wilayah);
         }
 
@@ -64,7 +63,7 @@ class DataExplorerController extends Controller
             $q->where('urgency_level', $urgency);
         }
         if ($contact = $request->input('contact')) {
-            $q->where('contact_number', 'like', "%{$contact}%");
+            $q->textSearch((string) $contact);
         }
         if ($dateFrom = $request->input('date_from')) {
             $q->whereDate('timestamp', '>=', $dateFrom);
@@ -74,17 +73,7 @@ class DataExplorerController extends Controller
         }
 
         if ($query = $request->input('query')) {
-            $words = array_filter(explode(' ', mb_strtolower(trim($query))));
-            $q->where(function ($sub) use ($words, $query) {
-                foreach ($words as $word) {
-                    if (strlen($word) > 2) {
-                        $sub->where('message', 'like', "%{$word}%");
-                    }
-                }
-                $sub->orWhere('transcription', 'like', "%{$query}%");
-                $sub->orWhere('contact_name', 'like', "%{$query}%");
-                $sub->orWhere('contact_number', 'like', "%{$query}%");
-            });
+            $q->textSearch((string) $query);
         }
 
         $total = $q->count();
@@ -115,7 +104,7 @@ class DataExplorerController extends Controller
         ['year' => $year, 'month' => $month] = PeriodFilter::fromRequest($request);
 
         $q = Chat::inbound();
-        if ($user && !$user->isProvinsi()) {
+        if ($user && ! $user->isProvinsi()) {
             $q->where('wilayah', $user->wilayah);
         }
         if ($year) {
@@ -123,28 +112,28 @@ class DataExplorerController extends Controller
         }
 
         return response()->json([
-            'total_chats'       => $q->count(),
-            'with_intent'       => (clone $q)->whereNotNull('intent_category')->count(),
-            'with_urgency'      => (clone $q)->whereNotNull('urgency_level')->count(),
-            'with_entities'     => (clone $q)->whereNotNull('extracted_entities')->count(),
-            'intents'           => (clone $q)
+            'total_chats' => $q->count(),
+            'with_intent' => (clone $q)->whereNotNull('intent_category')->count(),
+            'with_urgency' => (clone $q)->whereNotNull('urgency_level')->count(),
+            'with_entities' => (clone $q)->whereNotNull('extracted_entities')->count(),
+            'intents' => (clone $q)
                 ->selectRaw('intent_category, COUNT(*) as count')
                 ->whereNotNull('intent_category')
                 ->groupBy('intent_category')
                 ->orderByDesc('count')
                 ->pluck('count', 'intent_category'),
-            'urgencies'         => (clone $q)
+            'urgencies' => (clone $q)
                 ->selectRaw('urgency_level, COUNT(*) as count')
                 ->whereNotNull('urgency_level')
                 ->groupBy('urgency_level')
                 ->orderByDesc('count')
                 ->pluck('count', 'urgency_level'),
-            'sentiments'        => (clone $q)
+            'sentiments' => (clone $q)
                 ->selectRaw('sentiment, COUNT(*) as count')
                 ->groupBy('sentiment')
                 ->orderByDesc('count')
                 ->pluck('count', 'sentiment'),
-            'by_wilayah'        => (clone $q)
+            'by_wilayah' => (clone $q)
                 ->selectRaw('wilayah, COUNT(*) as count')
                 ->whereNotNull('wilayah')
                 ->groupBy('wilayah')
@@ -159,7 +148,7 @@ class DataExplorerController extends Controller
                 ->orderByDesc('count')
                 ->limit(30)
                 ->get(),
-            'top_tags'          => MessageTag::where('tag_type', 'topic')
+            'top_tags' => MessageTag::where('tag_type', 'topic')
                 ->selectRaw('tag_value, COUNT(*) as count')
                 ->groupBy('tag_value')
                 ->orderByDesc('count')
@@ -191,11 +180,12 @@ class DataExplorerController extends Controller
             $this->enricher->enrich($chat);
             $this->workflow->markCompleted($op, [
                 'chat_id' => $chat->id,
-                'intent'  => $chat->intent_category,
+                'intent' => $chat->intent_category,
                 'urgency' => $chat->urgency_level,
             ]);
         } catch (\Throwable $e) {
             $this->workflow->markFailed($op, $e->getMessage());
+
             return response()->json(['status' => 'error', 'message' => $e->getMessage()]);
         }
 
@@ -225,6 +215,7 @@ class DataExplorerController extends Controller
 
             if ($total === 0) {
                 $this->workflow->markCompleted($op, ['processed' => 0, 'message' => 'Tidak ada chat perlu enrichment']);
+
                 return response()->json(['status' => 'ok', 'processed' => 0, 'message' => 'Tidak ada chat perlu enrichment']);
             }
 
@@ -236,6 +227,7 @@ class DataExplorerController extends Controller
             return response()->json(array_merge($result, ['operation_id' => $op->id]));
         } catch (\Throwable $e) {
             $this->workflow->markFailed($op, $e->getMessage());
+
             return response()->json(['status' => 'error', 'message' => $e->getMessage()]);
         }
     }
@@ -243,10 +235,10 @@ class DataExplorerController extends Controller
     public function knowledgeSearch(Request $request): JsonResponse
     {
         $request->validate([
-            'query'    => 'nullable|string|max:200',
+            'query' => 'nullable|string|max:200',
             'category' => 'nullable|string|max:60',
-            'wilayah'  => 'nullable|string|max:100',
-            'limit'    => 'nullable|integer|min:1|max:50',
+            'wilayah' => 'nullable|string|max:100',
+            'limit' => 'nullable|integer|min:1|max:50',
         ]);
 
         $items = $this->kb->search(
@@ -267,7 +259,7 @@ class DataExplorerController extends Controller
     public function tags(Request $request): JsonResponse
     {
         $request->validate([
-            'type'  => 'nullable|string|in:topic,intent,location',
+            'type' => 'nullable|string|in:topic,intent,location',
             'limit' => 'nullable|integer|min:1|max:100',
         ]);
 
@@ -309,7 +301,7 @@ class DataExplorerController extends Controller
         $format = $request->input('format', 'json');
 
         $q = Chat::inbound()->with('tags');
-        if ($user && !$user->isProvinsi()) {
+        if ($user && ! $user->isProvinsi()) {
             $q->where('wilayah', $user->wilayah);
         }
 
@@ -333,21 +325,21 @@ class DataExplorerController extends Controller
     public function downloadSearchPdf(Request $request): Response
     {
         $request->validate([
-            'query'          => 'nullable|string|max:200',
-            'intent'         => 'nullable|string|max:60',
-            'sentiment'      => 'nullable|in:positif,netral,negatif',
-            'urgency'        => 'nullable|in:rendah,sedang,tinggi',
-            'wilayah'        => 'nullable|string|max:100',
-            'contact'        => 'nullable|string|max:30',
-            'date_from'      => 'nullable|date',
-            'date_to'        => 'nullable|date|after_or_equal:date_from',
+            'query' => 'nullable|string|max:200',
+            'intent' => 'nullable|string|max:60',
+            'sentiment' => 'nullable|in:positif,netral,negatif',
+            'urgency' => 'nullable|in:rendah,sedang,tinggi',
+            'wilayah' => 'nullable|string|max:100',
+            'contact' => 'nullable|string|max:30',
+            'date_from' => 'nullable|date',
+            'date_to' => 'nullable|date|after_or_equal:date_from',
         ]);
 
         $user = $request->user();
 
         $q = Chat::inbound()->with('tags');
 
-        if ($user && !$user->isProvinsi()) {
+        if ($user && ! $user->isProvinsi()) {
             $q->where('wilayah', $user->wilayah);
         }
 
@@ -364,7 +356,7 @@ class DataExplorerController extends Controller
             $q->where('urgency_level', $urgency);
         }
         if ($contact = $request->input('contact')) {
-            $q->where('contact_number', 'like', "%{$contact}%");
+            $q->textSearch((string) $contact);
         }
         if ($dateFrom = $request->input('date_from')) {
             $q->whereDate('timestamp', '>=', $dateFrom);
@@ -374,35 +366,39 @@ class DataExplorerController extends Controller
         }
 
         if ($query = $request->input('query')) {
-            $words = array_filter(explode(' ', mb_strtolower(trim($query))));
-            $q->where(function ($sub) use ($words, $query) {
-                foreach ($words as $word) {
-                    if (strlen($word) > 2) {
-                        $sub->where('message', 'like', "%{$word}%");
-                    }
-                }
-                $sub->orWhere('transcription', 'like', "%{$query}%");
-                $sub->orWhere('contact_name', 'like', "%{$query}%");
-                $sub->orWhere('contact_number', 'like', "%{$query}%");
-            });
+            $q->textSearch((string) $query);
         }
 
         $chats = $q->orderByDesc('timestamp')->limit(200)->get();
 
         $filterLabels = [];
-        if ($query = $request->input('query')) $filterLabels['Kata Kunci'] = $query;
-        if ($intent = $request->input('intent')) $filterLabels['Intent'] = str_replace('_', ' ', $intent);
-        if ($sentiment = $request->input('sentiment')) $filterLabels['Sentimen'] = ucfirst($sentiment);
-        if ($urgency = $request->input('urgency')) $filterLabels['Urgensi'] = ucfirst($urgency);
-        if ($wilayah = $request->input('wilayah')) $filterLabels['Wilayah'] = $wilayah;
-        if ($dateFrom = $request->input('date_from')) $filterLabels['Dari Tanggal'] = $dateFrom;
-        if ($dateTo = $request->input('date_to')) $filterLabels['Sampai Tanggal'] = $dateTo;
+        if ($query = $request->input('query')) {
+            $filterLabels['Kata Kunci'] = $query;
+        }
+        if ($intent = $request->input('intent')) {
+            $filterLabels['Intent'] = str_replace('_', ' ', $intent);
+        }
+        if ($sentiment = $request->input('sentiment')) {
+            $filterLabels['Sentimen'] = ucfirst($sentiment);
+        }
+        if ($urgency = $request->input('urgency')) {
+            $filterLabels['Urgensi'] = ucfirst($urgency);
+        }
+        if ($wilayah = $request->input('wilayah')) {
+            $filterLabels['Wilayah'] = $wilayah;
+        }
+        if ($dateFrom = $request->input('date_from')) {
+            $filterLabels['Dari Tanggal'] = $dateFrom;
+        }
+        if ($dateTo = $request->input('date_to')) {
+            $filterLabels['Sampai Tanggal'] = $dateTo;
+        }
 
         $pdf = Pdf::loadView('data-explorer.search-pdf', [
-            'user'          => $user,
-            'chats'         => $chats,
-            'filterLabels'  => $filterLabels,
-            'total'         => $chats->count(),
+            'user' => $user,
+            'chats' => $chats,
+            'filterLabels' => $filterLabels,
+            'total' => $chats->count(),
         ]);
         $pdf->setPaper('a4', 'landscape');
 
@@ -413,16 +409,16 @@ class DataExplorerController extends Controller
     {
         $request->validate([
             'intent_category' => 'nullable|string|max:60',
-            'sentiment'      => 'nullable|in:positif,netral,negatif',
-            'urgency_level'  => 'nullable|in:rendah,sedang,tinggi',
-            'topic_tags'     => 'nullable|array',
-            'topic_tags.*'   => 'string|max:60',
+            'sentiment' => 'nullable|in:positif,netral,negatif',
+            'urgency_level' => 'nullable|in:rendah,sedang,tinggi',
+            'topic_tags' => 'nullable|array',
+            'topic_tags.*' => 'string|max:60',
         ]);
 
         $chat = Chat::findOrFail($id);
 
         $user = $request->user();
-        if ($user && !$user->isProvinsi() && $chat->wilayah !== $user->wilayah) {
+        if ($user && ! $user->isProvinsi() && $chat->wilayah !== $user->wilayah) {
             return response()->json(['message' => 'Forbidden'], 403);
         }
 
@@ -440,7 +436,7 @@ class DataExplorerController extends Controller
             $updates['topic_tags'] = $request->input('topic_tags');
         }
 
-        if (!empty($updates)) {
+        if (! empty($updates)) {
             $chat->update($updates);
         }
 
@@ -453,21 +449,21 @@ class DataExplorerController extends Controller
 
         return response()->json([
             'status' => 'ok',
-            'chat'   => $chat->fresh()->load('tags'),
+            'chat' => $chat->fresh()->load('tags'),
         ]);
     }
 
     public function downloadSearchExcel(Request $request): Response
     {
         $request->validate([
-            'query'          => 'nullable|string|max:200',
-            'intent'         => 'nullable|string|max:60',
-            'sentiment'      => 'nullable|in:positif,netral,negatif',
-            'urgency'        => 'nullable|in:rendah,sedang,tinggi',
-            'wilayah'        => 'nullable|string|max:100',
-            'contact'        => 'nullable|string|max:30',
-            'date_from'      => 'nullable|date',
-            'date_to'        => 'nullable|date|after_or_equal:date_from',
+            'query' => 'nullable|string|max:200',
+            'intent' => 'nullable|string|max:60',
+            'sentiment' => 'nullable|in:positif,netral,negatif',
+            'urgency' => 'nullable|in:rendah,sedang,tinggi',
+            'wilayah' => 'nullable|string|max:100',
+            'contact' => 'nullable|string|max:30',
+            'date_from' => 'nullable|date',
+            'date_to' => 'nullable|date|after_or_equal:date_from',
         ]);
 
         $params = $request->only([
@@ -489,7 +485,7 @@ class DataExplorerController extends Controller
         ['year' => $year, 'month' => $month] = PeriodFilter::fromRequest($request);
 
         $q = Chat::inbound();
-        if ($user && !$user->isProvinsi()) {
+        if ($user && ! $user->isProvinsi()) {
             $q->where('wilayah', $user->wilayah);
         }
         if ($year) {
@@ -533,23 +529,23 @@ class DataExplorerController extends Controller
             ->get();
 
         $periodLabel = $month
-            ? \Carbon\Carbon::create($year, $month, 1)->translatedFormat('F Y')
+            ? Carbon::create($year, $month, 1)->translatedFormat('F Y')
             : ($year ? (string) $year : 'Semua Periode');
 
         $pdf = Pdf::loadView('data-explorer.pdf', [
-            'user'         => $user,
-            'period'       => $periodLabel,
-            'total_chats'  => $totalChats,
-            'intents'      => $intents,
-            'sentiments'   => $sentiments,
-            'urgencies'    => $urgencies,
-            'by_wilayah'   => $byWilayah,
-            'top_tags'     => $topTags,
+            'user' => $user,
+            'period' => $periodLabel,
+            'total_chats' => $totalChats,
+            'intents' => $intents,
+            'sentiments' => $sentiments,
+            'urgencies' => $urgencies,
+            'by_wilayah' => $byWilayah,
+            'top_tags' => $topTags,
             'top_tags_by_intent' => $topTagsByIntent,
         ]);
         $pdf->setPaper('a4', 'portrait');
 
-        $slug = $year . ($month ? '-' . str_pad($month, 2, '0', STR_PAD_LEFT) : '');
+        $slug = $year.($month ? '-'.str_pad($month, 2, '0', STR_PAD_LEFT) : '');
 
         return $pdf->download("data-explorer-{$slug}.pdf");
     }

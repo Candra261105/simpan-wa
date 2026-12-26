@@ -2,9 +2,13 @@
 
 namespace App\Services;
 
-use App\Models\KnowledgeItem;
 use App\Models\Chat;
-use Illuminate\Support\Facades\DB;
+use App\Models\KnowledgeItem;
+use App\Models\User;
+use App\Services\AI\AIFailoverService;
+use App\Services\AI\AIProviderManager;
+use App\Support\FaqConfidence;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * AI untuk membalas pelanggan WhatsApp (bukan asisten admin internal).
@@ -12,7 +16,8 @@ use Illuminate\Support\Facades\DB;
 class WaCustomerAiService
 {
     public function __construct(
-        private readonly \App\Services\AI\AIProviderManager $aiManager,
+        private readonly AIProviderManager $aiManager,
+        private readonly AIFailoverService $failover,
         private readonly RepeatedQuestionService $repeatedService,
     ) {}
 
@@ -35,6 +40,7 @@ class WaCustomerAiService
         $knowledgeAnswer = $this->searchKnowledgeBase($clarified, $wilayah);
         if ($knowledgeAnswer && $this->isRelevantAnswer($knowledgeAnswer, $keywords)) {
             \Log::info('[WaCustomerAi] ✅ Found in Knowledge Base');
+
             return $knowledgeAnswer;
         }
 
@@ -42,6 +48,7 @@ class WaCustomerAiService
         $historicalAnswer = $this->searchHistoricalAnswers($clarified, $wilayah);
         if ($historicalAnswer && $this->isRelevantAnswer($historicalAnswer, $keywords)) {
             \Log::info('[WaCustomerAi] ✅ Found in Historical Data');
+
             return $historicalAnswer;
         }
 
@@ -49,6 +56,7 @@ class WaCustomerAiService
         $chatAnswer = $this->searchSimilarChats($clarified, $wilayah);
         if ($chatAnswer && $this->isRelevantAnswer($chatAnswer, $keywords)) {
             \Log::info('[WaCustomerAi] ✅ Found in Chat History');
+
             return $chatAnswer;
         }
 
@@ -56,6 +64,7 @@ class WaCustomerAiService
         $keywordAnswer = $this->searchByKeywords($clarified, $wilayah);
         if ($keywordAnswer && $this->isRelevantAnswer($keywordAnswer, $keywords)) {
             \Log::info('[WaCustomerAi] ✅ Found by Keywords');
+
             return $keywordAnswer;
         }
 
@@ -84,6 +93,7 @@ class WaCustomerAiService
             'keywords' => $keywords,
             'answer_sample' => mb_substr($answer, 0, 60),
         ]);
+
         return false;
     }
 
@@ -93,7 +103,7 @@ class WaCustomerAiService
     private function searchByKeywords(string $question, string $wilayah): ?string
     {
         $normalized = strtolower($question);
-        
+
         // Common keywords untuk pertanyaan BPS
         $keywordMap = [
             'inflasi' => ['inflasi', 'harga', 'naik'],
@@ -113,21 +123,22 @@ class WaCustomerAiService
             foreach ($keywords as $kw) {
                 if (stripos($normalized, $kw) !== false) {
                     // Cari di knowledge base by category (without is_active - column may not exist)
-                    $match = KnowledgeItem::where(function($q) use ($wilayah) {
-                            $q->where('wilayah', $wilayah)
-                              ->orWhere('wilayah', 'Semua Wilayah')
-                              ->orWhereNull('wilayah');
-                        })
-                        ->where(function($q) use ($category, $kw) {
-                            $q->whereRaw('LOWER(question) LIKE ?', ['%' . $kw . '%'])
-                              ->orWhere('category', $category)
-                              ->orWhereRaw('LOWER(answer) LIKE ?', ['%' . $category . '%']);
+                    $match = KnowledgeItem::reviewed()->where(function ($q) use ($wilayah) {
+                        $q->where('wilayah', $wilayah)
+                            ->orWhere('wilayah', 'Semua Wilayah')
+                            ->orWhereNull('wilayah');
+                    })
+                        ->where(function ($q) use ($category, $kw) {
+                            $q->whereRaw('LOWER(question) LIKE ?', ['%'.$kw.'%'])
+                                ->orWhere('category', $category)
+                                ->orWhereRaw('LOWER(answer) LIKE ?', ['%'.$category.'%']);
                         })
                         ->orderByDesc('frequency')
                         ->first();
 
                     if ($match) {
                         \Log::info('[WaCustomerAi] Keyword match', ['keyword' => $kw, 'category' => $category]);
+
                         return $match->answer;
                     }
                 }
@@ -161,7 +172,8 @@ class WaCustomerAiService
     {
         $normalized = $this->normalize($text);
         $words = explode(' ', $normalized);
-        $words = array_filter($words, fn($w) => mb_strlen($w) >= 3 && !in_array($w, self::STOPWORDS, true));
+        $words = array_filter($words, fn ($w) => mb_strlen($w) >= 3 && ! in_array($w, self::STOPWORDS, true));
+
         return array_values(array_unique($words));
     }
 
@@ -172,6 +184,7 @@ class WaCustomerAiService
         foreach ($keywords as $kw) {
             if (str_contains($target, $kw)) {
                 $count++;
+
                 continue;
             }
             // Phonetic fallback: cocokkan kata per kata
@@ -182,6 +195,7 @@ class WaCustomerAiService
                 }
             }
         }
+
         return $count;
     }
 
@@ -194,16 +208,17 @@ class WaCustomerAiService
 
         if (empty($keywords)) {
             \Log::info('[WaCustomerAi] KB Search: no keywords extracted', ['question' => $question]);
+
             return null;
         }
 
-        $query = KnowledgeItem::where(function($q) use ($wilayah) {
-                $q->where('wilayah', $wilayah)
-                  ->orWhere('wilayah', 'Semua Wilayah')
-                  ->orWhereNull('wilayah');
-            });
+        $query = KnowledgeItem::reviewed()->where(function ($q) use ($wilayah) {
+            $q->where('wilayah', $wilayah)
+                ->orWhere('wilayah', 'Semua Wilayah')
+                ->orWhereNull('wilayah');
+        });
 
-        if (\Illuminate\Support\Facades\Schema::hasColumn('knowledge_items', 'is_active')) {
+        if (Schema::hasColumn('knowledge_items', 'is_active')) {
             $query->where('is_active', true);
         }
 
@@ -239,24 +254,27 @@ class WaCustomerAiService
 
         // Priority: most keyword matches first, then highest frequency
         for ($target = 3; $target >= 1; $target--) {
-            if (!empty($candidates[$target])) {
+            if (! empty($candidates[$target])) {
                 // Skip if only 1 keyword matched but question had 2+ keywords (too vague)
                 if ($target <= 1 && count($keywords) >= 2) {
-                    \Log::info('[WaCustomerAi] KB: only 1 keyword matched out of ' . count($keywords) . ', skipping to AI');
+                    \Log::info('[WaCustomerAi] KB: only 1 keyword matched out of '.count($keywords).', skipping to AI');
+
                     continue;
                 }
-                usort($candidates[$target], fn($a, $b) => ($b->frequency ?? 0) <=> ($a->frequency ?? 0));
+                usort($candidates[$target], fn ($a, $b) => ($b->frequency ?? 0) <=> ($a->frequency ?? 0));
                 $best = $candidates[$target][0];
                 \Log::info('[WaCustomerAi] KB match found', [
                     'keyword_matches' => $target,
                     'kb_question' => mb_substr($best->question, 0, 50),
                     'frequency' => $best->frequency ?? 0,
                 ]);
+
                 return $best->answer;
             }
         }
 
         \Log::info('[WaCustomerAi] KB: no keyword match found');
+
         return null;
     }
 
@@ -266,25 +284,26 @@ class WaCustomerAiService
     private function searchHistoricalAnswers(string $question, string $wilayah): ?string
     {
         try {
-            $user = auth()->user() ?? \App\Models\User::where('wilayah', $wilayah)->first();
-            if (!$user) {
-                \Log::warning('[WaCustomerAi] No user found for wilayah: ' . $wilayah);
+            $user = auth()->user() ?? User::where('wilayah', $wilayah)->first();
+            if (! $user) {
+                \Log::warning('[WaCustomerAi] No user found for wilayah: '.$wilayah);
+
                 return null;
             }
 
             $result = $this->repeatedService->findAnswerForQuestion($user, $question);
-            
+
             \Log::info('[WaCustomerAi] Historical Search', [
                 'found' => $result !== null,
                 'score' => $result ? $result['score'] : 0,
             ]);
-            
+
             // THRESHOLD DITURUNKAN: 0.5 → 0.38 (sesuai RepeatedQuestionService)
             if ($result && isset($result['answer']) && $result['score'] >= 0.38) {
                 return $result['answer'];
             }
         } catch (\Throwable $e) {
-            \Log::warning('Failed to search historical answers: ' . $e->getMessage());
+            \Log::warning('Failed to search historical answers: '.$e->getMessage());
         }
 
         return null;
@@ -296,43 +315,36 @@ class WaCustomerAiService
     private function searchSimilarChats(string $question, string $wilayah): ?string
     {
         $normalized = $this->normalize($question);
-        
-        // Ambil Q&A pairs dari 3 bulan terakhir
-        $pairs = DB::table('chats as q')
-            ->join('chats as a', function($join) {
-                $join->on('q.contact_number', '=', 'a.contact_number')
-                     ->whereRaw('a.timestamp > q.timestamp')
-                     ->whereRaw('a.timestamp <= DATE_ADD(q.timestamp, INTERVAL 30 MINUTE)');
-            })
-            ->where('q.direction', 'inbound')
-            ->where('a.direction', 'outbound')
-            ->where('q.wilayah', $wilayah)
-            ->where('q.timestamp', '>=', now()->subMonths(3))
-            ->whereNotNull('a.message')
-            ->where(DB::raw('LENGTH(a.message)'), '>=', 20)
-            ->select('q.message as question', 'a.message as answer')
-            ->limit(200)
+
+        // Ambil Q&A pairs dari 3 bulan terakhir lewat Eloquent agar kolom terenkripsi terdekripsi.
+        $chats = Chat::query()
+            ->where('wilayah', $wilayah)
+            ->where('timestamp', '>=', now()->subMonths(3))
+            ->whereIn('direction', ['inbound', 'outbound'])
+            ->select(['id', 'replied_to_id', 'direction', 'message', 'transcription', 'timestamp'])
+            ->orderByDesc('timestamp')
+            ->limit(600)
             ->get();
 
-        \Log::info('[WaCustomerAi] Chat History Search', [
-            'total_pairs' => $pairs->count(),
-        ]);
-
+        $outboundById = $chats->where('direction', 'outbound')->keyBy('id');
         $bestMatch = null;
         $bestScore = 0.0;
 
-        foreach ($pairs as $pair) {
-            $score = $this->similarityScore($normalized, $this->normalize($pair->question));
-            
-            \Log::debug('[WaCustomerAi] Chat Pair Match', [
-                'chat_question' => substr($pair->question, 0, 50),
-                'score' => round($score, 3),
-            ]);
-            
-            // THRESHOLD DITURUNKAN: 0.55 → 0.40 (40%)
-            if ($score > $bestScore && $score >= 0.40) {
+        foreach ($chats as $chat) {
+            if ($chat->direction !== 'inbound' || ! $chat->replied_to_id) {
+                continue;
+            }
+            $answer = $outboundById->get($chat->replied_to_id);
+            if (! $answer || mb_strlen((string) $answer->message) < 20) {
+                continue;
+            }
+
+            $questionText = $chat->transcription ?? $chat->message;
+            $score = $this->similarityScore($normalized, $this->normalize((string) $questionText));
+
+            if ($score > $bestScore && $score >= FaqConfidence::threshold()) {
                 $bestScore = $score;
-                $bestMatch = $pair->answer;
+                $bestMatch = $answer->message;
             }
         }
 
@@ -357,11 +369,11 @@ class WaCustomerAiService
         // Ambil Knowledge Items terkait sebagai konteks
         $kbContext = '';
         try {
-            $relatedItems = KnowledgeItem::where(function($q) use ($wilayah) {
-                    $q->where('wilayah', $wilayah)
-                      ->orWhere('wilayah', 'Semua Wilayah')
-                      ->orWhereNull('wilayah');
-                })
+            $relatedItems = KnowledgeItem::where(function ($q) use ($wilayah) {
+                $q->where('wilayah', $wilayah)
+                    ->orWhere('wilayah', 'Semua Wilayah')
+                    ->orWhereNull('wilayah');
+            })
                 ->orderByDesc('frequency')
                 ->limit(10)
                 ->get(['question', 'answer']);
@@ -372,44 +384,47 @@ class WaCustomerAiService
                     $kbLines[] = "- Q: {$item->question}\n  A: {$item->answer}";
                 }
                 $kbContext = "\n\n### DATA REFERENSI DARI DATABASE ###\n"
-                    . "Gunakan referensi berikut jika relevan dengan pertanyaan:\n"
-                    . implode("\n\n", $kbLines);
+                    ."Gunakan referensi berikut jika relevan dengan pertanyaan:\n"
+                    .implode("\n\n", $kbLines);
             }
         } catch (\Throwable $e) {
             \Log::warning('[WaCustomerAi] Gagal ambil KB context', ['error' => $e->getMessage()]);
         }
 
         $system = "Anda adalah layanan respon otomatis PST BPS {$wilayah} di WhatsApp.\n"
-            . "Sistem melayani seluruh wilayah Kepulauan Bangka Belitung.\n\n"
-            . "### ATURAN PENTING ###\n"
-            . "1. Berikan jawaban yang paling masuk akal, sopan, dan profesional (maks. 6 kalimat).\n"
-            . "2. WAJIB Bahasa Indonesia. JANGAN gunakan bahasa lain.\n"
-            . "3. Langsung ke inti pertanyaan. Jangan menyapa berlebihan.\n"
-            . "4. PRIORITASKAN data dari referensi database jika ada yang relevan.\n"
-            . "5. Jangan mengarang angka statistik atau data yang tidak pasti.\n"
-            . "6. JANGAN menampilkan proses berpikir atau tag <think> dalam jawaban.\n"
-            . "7. Output HANYA jawaban final yang siap dikirim ke pelanggan.\n"
-            . "8. Untuk pertanyaan di luar cakupan PST/BPS, jelaskan ramah dan redirect.\n"
-            . "9. Untuk pertanyaan aneh/tidak jelas, minta klarifikasi dengan sopan.\n"
-            . "10. Jika pelanggan marah/kecewa, tanggapi dengan empati.\n\n"
-            . "### CONTOH JAWABAN ###\n"
-            . "Pelanggan: \"ape anjir\"\n"
-            . "Jawaban: \"Mohon maaf, saya kurang memahami maksud pesan Anda. Saya adalah layanan PST BPS {$wilayah}. "
-            . "Silakan sampaikan pertanyaan dengan lebih jelas, atau beri tahu jika ada informasi statistik yang Anda butuhkan. 😊\"\n\n"
-            . "Pelanggan: \"Hitung 1+1\"\n"
-            . "Jawaban: \"Hasilnya 2. Apakah ada yang bisa saya bantu terkait data statistik atau layanan PST BPS {$wilayah}? 😊\"\n\n"
-            . "⚠️ CRITICAL: Jangan tampilkan <think> atau proses berpikir. Output langsung jawaban final!";
+            ."Sistem melayani seluruh wilayah Kepulauan Bangka Belitung.\n\n"
+            ."### ATURAN PENTING ###\n"
+            ."1. Berikan jawaban yang paling masuk akal, sopan, dan profesional (maks. 6 kalimat).\n"
+            ."2. WAJIB Bahasa Indonesia. JANGAN gunakan bahasa lain.\n"
+            ."3. Langsung ke inti pertanyaan. Jangan menyapa berlebihan.\n"
+            ."4. PRIORITASKAN data dari referensi database jika ada yang relevan.\n"
+            ."5. Jangan mengarang angka statistik atau data yang tidak pasti.\n"
+            ."6. JANGAN menampilkan proses berpikir atau tag <think> dalam jawaban.\n"
+            ."7. Output HANYA jawaban final yang siap dikirim ke pelanggan.\n"
+            ."8. Untuk pertanyaan di luar cakupan PST/BPS, jelaskan ramah dan redirect.\n"
+            ."9. Untuk pertanyaan aneh/tidak jelas, minta klarifikasi dengan sopan.\n"
+            ."10. Jika pelanggan marah/kecewa, tanggapi dengan empati.\n\n"
+            ."### CONTOH JAWABAN ###\n"
+            ."Pelanggan: \"ape anjir\"\n"
+            ."Jawaban: \"Mohon maaf, saya kurang memahami maksud pesan Anda. Saya adalah layanan PST BPS {$wilayah}. "
+            ."Silakan sampaikan pertanyaan dengan lebih jelas, atau beri tahu jika ada informasi statistik yang Anda butuhkan. 😊\"\n\n"
+            ."Pelanggan: \"Hitung 1+1\"\n"
+            ."Jawaban: \"Hasilnya 2. Apakah ada yang bisa saya bantu terkait data statistik atau layanan PST BPS {$wilayah}? 😊\"\n\n"
+            .'⚠️ CRITICAL: Jangan tampilkan <think> atau proses berpikir. Output langsung jawaban final!';
 
         // Tambahkan referensi dari database ke body
         if ($kbContext) {
             $body .= $kbContext;
         }
 
-        $reply = $this->aiManager->generateForUseCase('customer_reply', $body, [
+        // B6 — failover + circuit breaker per provider
+        $result = $this->failover->generate($body, [
             'max_tokens' => 500,
             'system' => $system,
             'temperature' => 0.7,
         ]);
+
+        $reply = $result['success'] ? (string) $result['response'] : '';
 
         // Clean up AI artifacts
         $reply = $this->cleanAiResponse($reply);
@@ -428,19 +443,19 @@ class WaCustomerAiService
     {
         // Remove <think>...</think> blocks (both closed and unclosed)
         $response = preg_replace('/<think>.*?(?:<\/think>|\z)/is', '', $response);
-        
+
         // Remove other XML-like tags
         $response = preg_replace('/<\/?[a-z]+>/i', '', $response);
-        
+
         // Remove "Here's a thinking process:" and similar
         $response = preg_replace('/Here\'?s? (?:a |the )?(?:thinking|thought) process:.*?(?=\n\n|\z)/is', '', $response);
-        
+
         // Remove markdown-style thinking sections
         $response = preg_replace('/\*\*(?:Thinking|Analysis|Process):\*\*.*?(?=\n\n|\z)/is', '', $response);
-        
+
         // Clean multiple newlines
         $response = preg_replace('/\n{3,}/', "\n\n", $response);
-        
+
         return trim($response);
     }
 
@@ -453,7 +468,7 @@ class WaCustomerAiService
         if ($a === '' || $b === '') {
             return 0.0;
         }
-        
+
         if ($a === $b) {
             return 1.0;
         }
@@ -463,8 +478,8 @@ class WaCustomerAiService
         $score1 = $percent / 100;
 
         // Method 2: Word overlap (semantic) - dengan phonetic fallback untuk typo transkripsi
-        $wordsA = array_filter(explode(' ', $a), fn($w) => mb_strlen($w) >= 3);
-        $wordsB = array_filter(explode(' ', $b), fn($w) => mb_strlen($w) >= 3);
+        $wordsA = array_filter(explode(' ', $a), fn ($w) => mb_strlen($w) >= 3);
+        $wordsB = array_filter(explode(' ', $b), fn ($w) => mb_strlen($w) >= 3);
 
         $score2 = 0.0;
         if (count($wordsA) > 0 && count($wordsB) > 0) {
@@ -560,11 +575,12 @@ class WaCustomerAiService
             'ai' => 'e', 'au' => 'o',
         ];
 
-        $norm = function($s) use ($phoneMap) {
+        $norm = function ($s) use ($phoneMap) {
             $s = strtolower($s);
             foreach ($phoneMap as $from => $to) {
                 $s = str_replace($from, $to, $s);
             }
+
             return $s;
         };
 
@@ -573,8 +589,10 @@ class WaCustomerAiService
         }
 
         $maxLen = max(strlen($a), strlen($b));
-        $sa = soundex($a); $sb = soundex($b);
-        $ma = metaphone($a); $mb = metaphone($b);
+        $sa = soundex($a);
+        $sb = soundex($b);
+        $ma = metaphone($a);
+        $mb = metaphone($b);
 
         // soundex match
         if ($sa !== '' && $sa === $sb) {
@@ -605,6 +623,7 @@ class WaCustomerAiService
         $text = mb_strtolower($text);
         $text = preg_replace('/[^\p{L}\p{N}\s]/u', ' ', $text);
         $text = preg_replace('/\s+/', ' ', $text);
+
         return trim($text);
     }
 
@@ -634,8 +653,11 @@ class WaCustomerAiService
     private function matchesAny(string $msg, array $keywords): bool
     {
         foreach ($keywords as $kw) {
-            if (str_contains($msg, $kw)) return true;
+            if (str_contains($msg, $kw)) {
+                return true;
+            }
         }
+
         return false;
     }
 }

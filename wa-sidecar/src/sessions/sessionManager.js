@@ -13,6 +13,7 @@ const {
 } = require('../utils/puppeteerConfig');
 const { handleTextMessage, handleMediaMessage, detectMessageType } = require('../handlers/messageHandler');
 const { safeRmSync } = require('../utils/fsUtils');
+const { sendSessionEvent } = require('../utils/webhook');
 
 // Map: sessionKey → { client, status, qrCode, reconnectAttempts, reconnectTimer }
 const sessions = new Map();
@@ -22,6 +23,12 @@ const MAX_RECONNECT              = parseInt(process.env.MAX_RECONNECT_ATTEMPTS |
 const RECONNECT_INTERVAL         = parseInt(process.env.RECONNECT_INTERVAL_MS  || '5000');
 const KEEP_ALIVE_INTERVAL_SEC    = parseInt(process.env.KEEP_ALIVE_INTERVAL_SECONDS || '120');
 const KEEP_ALIVE_PING_INTERVAL   = KEEP_ALIVE_INTERVAL_SEC * 1000;
+const RECONNECT_MAX_DELAY        = parseInt(process.env.RECONNECT_MAX_DELAY_MS || '300000');
+const MIN_SEND_INTERVAL_MS       = parseInt(process.env.WA_MIN_SEND_INTERVAL_MS || '5000');
+
+// C4 — antrian & jeda kirim per kontak (1 pesan / interval)
+const lastSendAt  = new Map();
+const sendQueues  = new Map();
 
 // Pastikan folder session ada
 if (!fs.existsSync(SESSION_DIR)) {
@@ -132,6 +139,7 @@ async function initClient(sessionKey, sessionData, launchAttempt = 1) {
             sessionData.status = 'ready';
             // Update status DB saat reconnect sukses
             db.updateSessionStatus(sessionKey, true, {}).catch(() => {});
+            sendSessionEvent(sessionKey, 'change_state', { status: 'ready' }).catch(() => {});
         }
         prevState = state;
     });
@@ -154,6 +162,7 @@ async function initClient(sessionKey, sessionData, launchAttempt = 1) {
                 wa_number: null,
                 wa_name  : null,
             });
+            sendSessionEvent(sessionKey, 'qr', { status: 'qr' }).catch(() => {});
         } catch (err) {
             log.error(`QR generate error: ${err.message}`);
         }
@@ -177,6 +186,11 @@ async function initClient(sessionKey, sessionData, launchAttempt = 1) {
                 wa_name   : sessionData.name,
                 qr_code   : null,
             });
+            sendSessionEvent(sessionKey, 'ready', {
+                status: 'ready',
+                phone: sessionData.phone,
+                name: sessionData.name,
+            }).catch(() => {});
 
             // ── Keep-Alive: ping WA periodik agar session tidak timeout ──
             if (KEEP_ALIVE_PING_INTERVAL > 0) {
@@ -215,6 +229,12 @@ async function initClient(sessionKey, sessionData, launchAttempt = 1) {
                                     wa_number: null,
                                     wa_name: null,
                                     qr_code: null,
+                                }).catch(() => {});
+                                sendSessionEvent(sessionKey, 'disconnected', {
+                                    status: 'disconnected',
+                                    reason: 'KEEP_ALIVE_FAILED',
+                                    will_reconnect: true,
+                                    next_retry_in_ms: 5000,
                                 }).catch(() => {});
                                 // Auto reconnect with fresh browser
                                 setTimeout(async () => {
@@ -267,6 +287,7 @@ async function initClient(sessionKey, sessionData, launchAttempt = 1) {
             }
         }
         await db.updateSessionStatus(sessionKey, false, { qr_code: null });
+        sendSessionEvent(sessionKey, 'auth_failed', { status: 'auth_failed', error: String(msg || '') }).catch(() => {});
     });
 
     // ── Event: Disconnected ──────────────────────────────────
@@ -289,28 +310,40 @@ async function initClient(sessionKey, sessionData, launchAttempt = 1) {
         });
 
         // PENTING: Hanya reconnect jika reason BUKAN LOGOUT dan bukan NAVIGATION
-        // Reason yang boleh auto-reconnect: CONFLICT, UNLAUNCHED
         const allowedReconnectReasons = ['CONFLICT_RESOLVED', 'UNLAUNCHED'];
         const shouldReconnect = reason && allowedReconnectReasons.includes(reason);
-        
+
+        // C5 — exponential backoff: 5s, 10s, 20s, ... maks RECONNECT_MAX_DELAY_MS
+        let nextDelayMs = null;
         if (shouldReconnect && (MAX_RECONNECT === 0 || sessionData.reconnectAttempts < MAX_RECONNECT)) {
             sessionData.reconnectAttempts++;
-            const delay = Math.min(RECONNECT_INTERVAL * sessionData.reconnectAttempts, 30000); // Max 30 detik
-            log.info(`🔄 Reconnect ke-${sessionData.reconnectAttempts} dalam ${delay / 1000}s... (Reason: ${reason})`);
+            nextDelayMs = Math.min(
+                RECONNECT_INTERVAL * Math.pow(2, sessionData.reconnectAttempts - 1),
+                RECONNECT_MAX_DELAY
+            );
+            log.info(`🔄 Reconnect ke-${sessionData.reconnectAttempts} dalam ${nextDelayMs / 1000}s... (Reason: ${reason})`);
             sessionData.reconnectTimer = setTimeout(async () => {
                 try {
                     await initClient(sessionKey, sessionData);
                 } catch (e) {
                     log.error(`Reconnect error: ${e.message}`);
                 }
-            }, delay);
+            }, nextDelayMs);
         } else if (reason === 'LOGOUT' || reason === 'NAVIGATION') {
             log.info(`🛑 Session dihentikan: ${reason}. Tidak akan auto-reconnect.`);
             sessions.delete(sessionKey);
         } else {
             log.warn(`⚠️ Disconnect reason '${reason}' - menunggu reconnect manual.`);
-            // Tidak auto-reconnect, tunggu user connect ulang manual
         }
+
+        // C5 — notifikasi disconnect ke Laravel (termasuk jadwal reconnect)
+        sendSessionEvent(sessionKey, 'disconnected', {
+            status: 'disconnected',
+            reason: String(reason || 'UNKNOWN'),
+            reconnect_attempts: sessionData.reconnectAttempts,
+            next_retry_in_ms: nextDelayMs,
+            will_reconnect: nextDelayMs !== null,
+        }).catch(() => {});
     });
 
     // ── Event: Message Create (pesan masuk + pesan keluar dari HP) ──────────
@@ -363,6 +396,55 @@ async function initClient(sessionKey, sessionData, launchAttempt = 1) {
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
+// C4 — Throttle kirim per kontak & C3 — typing indicator
+// ──────────────────────────────────────────────────────────────────────────────
+
+function contactKey(sessionKey, to) {
+    return `${sessionKey}:${normalizePhoneNumber(String(to).split('@')[0])}`;
+}
+
+/**
+ * Pastikan jeda minimal MIN_SEND_INTERVAL_MS antar pengiriman ke kontak yang sama.
+ * Pengiriman ke kontak sama diantrikan berurutan; kontak berbeda tetap paralel.
+ */
+function waitForSendSlot(sessionKey, to) {
+    const key = contactKey(sessionKey, to);
+    const prev = sendQueues.get(key) || Promise.resolve();
+    const next = prev.then(async () => {
+        const last = lastSendAt.get(key) || 0;
+        const wait = Math.max(0, MIN_SEND_INTERVAL_MS - (Date.now() - last));
+        if (wait > 0) await sleep(wait);
+        lastSendAt.set(key, Date.now());
+    });
+    sendQueues.set(key, next.catch(() => {}));
+    return next;
+}
+
+/**
+ * C3 — kirim status "sedang mengetik" ke kontak.
+ */
+async function sendTyping(sessionKey, to) {
+    const session = sessions.get(sessionKey);
+    if (!session || session.status !== 'ready' || !session.client) return false;
+
+    const normalizedNumber = normalizePhoneNumber(to);
+    const candidates = buildChatIdCandidates(to, normalizedNumber);
+
+    for (const chatId of candidates) {
+        try {
+            const chat = await session.client.getChatById(chatId);
+            if (chat && typeof chat.sendStateTyping === 'function') {
+                await chat.sendStateTyping();
+                return true;
+            }
+        } catch (err) {
+            logger.session(sessionKey).debug(`typing gagal untuk ${chatId}: ${err.message}`);
+        }
+    }
+    return false;
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
 // SEND MESSAGE — dengan LID fix
 // ──────────────────────────────────────────────────────────────────────────────
 
@@ -387,6 +469,9 @@ async function sendMessage(sessionKey, to, message, quotedMessageId = null) {
     if (!client) {
         throw new Error('Client WhatsApp tidak tersedia');
     }
+
+    // C4 — throttle per kontak
+    await waitForSendSlot(sessionKey, to);
 
     // Normalize nomor
     const normalizedNumber = normalizePhoneNumber(to);
@@ -521,6 +606,8 @@ async function sendMedia(sessionKey, to, fileData, mimetype, filename, caption =
         throw new Error('Client WhatsApp tidak tersedia');
     }
 
+    await waitForSendSlot(sessionKey, to);
+
     const normalizedNumber = normalizePhoneNumber(to);
     const chatIdCandidates = buildChatIdCandidates(to, normalizedNumber);
 
@@ -562,6 +649,8 @@ async function sendVoiceNote(sessionKey, to, fileData, mimetype, filename) {
     if (!session.client) {
         throw new Error('Client WhatsApp tidak tersedia');
     }
+
+    await waitForSendSlot(sessionKey, to);
 
     const normalizedNumber = normalizePhoneNumber(to);
     const chatIdCandidates = buildChatIdCandidates(to, normalizedNumber);
@@ -788,6 +877,7 @@ module.exports = {
     sendMessage,
     sendMedia,
     sendVoiceNote,
+    sendTyping,
     destroySession,
     resetSession,
     logoutSession,

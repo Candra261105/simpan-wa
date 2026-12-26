@@ -3,259 +3,293 @@
 namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
+/**
+ * H5 — Backup database harian terenkripsi + unggah ke penyimpanan eksternal.
+ *
+ * Alur: mysqldump → gzip → AES-256-CBC + HMAC-SHA256 → simpan lokal & unggah
+ * ke disk `BACKUP_DISK` (local | s3 | minio via endpoint S3).
+ * Format file: SWABK1\0 + IV(16) + HMAC(32) + ciphertext.
+ */
 class DatabaseBackupCommand extends Command
 {
-    protected $signature = 'backup:database {--keep-days=7 : Number of days to keep backups}';
-    protected $description = 'Backup database MySQL ke file SQL';
+    protected $signature = 'backup:database
+                            {--keep-days= : Jumlah hari retensi (default: BACKUP_KEEP_DAYS)}
+                            {--disk= : Disk tujuan unggah (default: BACKUP_DISK)}';
+
+    protected $description = 'Backup database MySQL terenkripsi lalu unggah ke disk backup';
 
     public function handle(): int
     {
-        $this->info('🔄 Starting database backup...');
+        $this->info('🔄 Memulai backup database terenkripsi...');
 
-        $dbHost = config('database.connections.mysql.host');
-        $dbPort = config('database.connections.mysql.port', 3306);
-        $dbName = config('database.connections.mysql.database');
-        $dbUser = config('database.connections.mysql.username');
-        $dbPass = config('database.connections.mysql.password');
+        $connection = config('database.default');
+        $dbConf = config("database.connections.{$connection}", []);
+        $driver = $dbConf['driver'] ?? 'mysql';
 
-        // Validasi konfigurasi
-        if (empty($dbName)) {
-            $this->error('❌ Database name not configured!');
-            return Command::FAILURE;
+        if ($driver !== 'mysql') {
+            $this->error('❌ Backup hanya mendukung koneksi MySQL/MariaDB.');
+
+            return self::FAILURE;
         }
 
-        // Path backup
+        $dbHost = $dbConf['host'] ?? '127.0.0.1';
+        $dbPort = (int) ($dbConf['port'] ?? 3306);
+        $dbName = $dbConf['database'] ?? '';
+        $dbUser = $dbConf['username'] ?? 'root';
+        $dbPass = (string) ($dbConf['password'] ?? '');
+
+        if ($dbName === '') {
+            $this->error('❌ Nama database belum dikonfigurasi.');
+
+            return self::FAILURE;
+        }
+
+        $mysqldump = $this->findMysqldumpPath();
+        if ($mysqldump === '') {
+            $this->error('❌ mysqldump tidak ditemukan. Pastikan client MySQL terpasang.');
+
+            return self::FAILURE;
+        }
+
         $backupDir = storage_path('app/backups');
-        if (!is_dir($backupDir)) {
-            mkdir($backupDir, 0755, true);
+        if (! is_dir($backupDir)) {
+            mkdir($backupDir, 0750, true);
         }
 
         $timestamp = now()->format('Y-m-d_His');
-        $filename = "backup_{$dbName}_{$timestamp}.sql";
-        $filepath = "{$backupDir}/{$filename}";
+        $baseName = "backup_{$this->safeName($dbName)}_{$timestamp}";
+        $sqlPath = "{$backupDir}/{$baseName}.sql";
+        $gzPath = $sqlPath.'.gz';
+        $encPath = $gzPath.'.enc';
+        $finalName = $baseName.'.sql.gz.enc';
 
-        // Perintah mysqldump dengan penanganan khusus untuk Windows/Laragon
-        $isWindows = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN';
-        
-        // Cari mysqldump
-        $mysqldumpPath = $this->findMysqldumpPath();
-        
-        if (!$mysqldumpPath) {
-            $this->error('❌ mysqldump not found! Please install mysqldump or add it to PATH.');
-            $this->line('💡 For Laragon users: Add C:\laragon\bin\mysql\mysql-8.0\bin to your PATH');
-            return Command::FAILURE;
-        }
+        try {
+            $this->dumpDatabase($mysqldump, $dbHost, $dbPort, $dbUser, $dbPass, $dbName, $sqlPath);
 
-        $this->line("🔧 Using mysqldump: {$mysqldumpPath}");
-        $this->line("📦 Backing up database: {$dbName}");
-        
-        // Bangun command berdasarkan OS
-        if ($isWindows) {
-            // Windows: gunakan full path dan escaping khusus
-            $passwordArg = !empty($dbPass) ? "--password=\"{$dbPass}\"" : '';
-            $command = sprintf(
-                '"%s" -h %s -P %d -u %s %s %s --result-file="%s" 2>&1',
-                $mysqldumpPath,
-                escapeshellarg($dbHost),
-                $dbPort,
-                escapeshellarg($dbUser),
-                $passwordArg,
-                escapeshellarg($dbName),
-                $filepath
-            );
-        } else {
-            // Linux/Mac
-            $passwordArg = !empty($dbPass) ? "-p\"{$dbPass}\"" : '';
-            $command = sprintf(
-                '%s -h %s -P %d -u %s %s %s > "%s" 2>&1',
-                $mysqldumpPath,
-                escapeshellarg($dbHost),
-                $dbPort,
-                escapeshellarg($dbUser),
-                $passwordArg,
-                escapeshellarg($dbName),
-                $filepath
-            );
-        }
-
-        // Debug: tampilkan command (tanpa password)
-        $debugCommand = str_replace($dbPass, '*****', $command);
-        $this->line("🔍 Command: {$debugCommand}");
-        
-        // Eksekusi backup
-        exec($command, $output, $returnCode);
-
-        if ($returnCode !== 0) {
-            $this->error('❌ Backup failed!');
-            $this->error('Error: ' . implode("\n", $output));
-            
-            // Coba fallback dengan artisan dump (jika ada package)
-            if (class_exists(\Spatie\DbDumper\Databases\MySql::class)) {
-                return $this->fallbackBackup($filepath);
+            if (! is_file($sqlPath) || filesize($sqlPath) === 0) {
+                throw new \RuntimeException('File dump kosong atau tidak terbentuk');
             }
-            
-            return Command::FAILURE;
+
+            $this->compress($sqlPath, $gzPath);
+            @unlink($sqlPath);
+
+            $this->encrypt($gzPath, $encPath);
+            @unlink($gzPath);
+
+            $diskName = (string) ($this->option('disk') ?: config('services.backup.disk', 'local'));
+            $remote = 'backups/'.$finalName;
+            $size = filesize($encPath);
+
+            if ($diskName !== 'local') {
+                $stream = fopen($encPath, 'rb');
+                try {
+                    if (! Storage::disk($diskName)->put($remote, $stream, ['visibility' => 'private'])) {
+                        throw new \RuntimeException('Unggah backup gagal; salinan lokal dipertahankan.');
+                    }
+                } finally {
+                    if (is_resource($stream)) {
+                        fclose($stream);
+                    }
+                }
+                @unlink($encPath);
+                $this->info("☁️  Backup diunggah ke disk '{$diskName}': {$remote}");
+            } else {
+                $this->info('💾 Backup tersimpan lokal terenkripsi: storage/app/backups/'.$finalName);
+            }
+
+            Log::info('Backup database selesai', [
+                'file' => $finalName,
+                'disk' => $diskName,
+                'size' => $size,
+            ]);
+
+            $keepDays = (int) ($this->option('keep-days') ?: config('services.backup.keep_days', 14));
+            $this->cleanOldBackups($backupDir, $keepDays);
+            if ($diskName !== 'local') {
+                $this->cleanOldRemoteBackups($diskName, $keepDays);
+            }
+
+            $this->info("✅ Backup terenkripsi selesai: {$finalName}");
+
+            return self::SUCCESS;
+        } catch (\Throwable $e) {
+            Log::error('Backup database gagal', ['error' => $e->getMessage()]);
+            $this->error('❌ Backup gagal: '.$e->getMessage());
+
+            foreach ([$sqlPath, $gzPath] as $tmp) {
+                if (is_file($tmp)) {
+                    @unlink($tmp);
+                }
+            }
+
+            return self::FAILURE;
         }
-
-        // Validasi file backup
-        if (!file_exists($filepath) || filesize($filepath) === 0) {
-            $this->error('❌ Backup file is empty or not created!');
-            return Command::FAILURE;
-        }
-
-        $fileSize = $this->formatBytes(filesize($filepath));
-        $this->info("✅ Backup completed: {$filename} ({$fileSize})");
-
-        // Kompress backup (optional)
-        if (extension_loaded('zlib')) {
-            $this->compressBackup($filepath);
-        }
-
-        // Clean old backups
-        $this->cleanOldBackups($this->option('keep-days'));
-
-        return Command::SUCCESS;
     }
 
-    /**
-     * Cari path mysqldump.
-     */
+    private function dumpDatabase(
+        string $mysqldump,
+        string $host,
+        int $port,
+        string $user,
+        string $pass,
+        string $database,
+        string $outputPath
+    ): void {
+        $cmd = [
+            $mysqldump,
+            '-h', $host,
+            '-P', (string) $port,
+            '-u', $user,
+            '--single-transaction',
+            '--quick',
+            '--routines',
+            '--triggers',
+            '--default-character-set=utf8mb4',
+            $database,
+        ];
+
+        $env = array_merge(getenv() ?: [], $_ENV, ['MYSQL_PWD' => $pass]);
+
+        $descriptors = [
+            0 => ['pipe', 'r'],
+            1 => ['file', $outputPath, 'w'],
+            2 => ['pipe', 'w'],
+        ];
+
+        $process = proc_open($cmd, $descriptors, $pipes, null, $env);
+
+        if (! is_resource($process)) {
+            throw new \RuntimeException('Gagal menjalankan mysqldump');
+        }
+
+        fclose($pipes[0]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        $code = proc_close($process);
+
+        if ($code !== 0) {
+            throw new \RuntimeException('mysqldump gagal (kode '.$code.'): '.trim((string) $stderr));
+        }
+    }
+
+    private function compress(string $source, string $destination): void
+    {
+        $in = fopen($source, 'rb');
+        $out = gzopen($destination, 'wb6');
+
+        if ($in === false || $out === false) {
+            throw new \RuntimeException('Gagal membuka file untuk kompresi');
+        }
+
+        while (! feof($in)) {
+            gzwrite($out, (string) fread($in, 1024 * 512));
+        }
+
+        fclose($in);
+        gzclose($out);
+    }
+
+    private function encrypt(string $source, string $destination): void
+    {
+        $plain = file_get_contents($source);
+        if ($plain === false) {
+            throw new \RuntimeException('Gagal membaca file terkompresi');
+        }
+
+        $key = $this->resolveEncryptionKey();
+        $macKey = hash('sha256', $key.'|hmac', true);
+        $iv = random_bytes(16);
+
+        $cipher = openssl_encrypt($plain, 'aes-256-cbc', $key, OPENSSL_RAW_DATA, $iv);
+        if ($cipher === false) {
+            throw new \RuntimeException('Enkripsi backup gagal');
+        }
+
+        $hmac = hash_hmac('sha256', $iv.$cipher, $macKey, true);
+        $output = 'SWABK1'."\0".$iv.$hmac.$cipher;
+
+        if (file_put_contents($destination, $output, LOCK_EX) === false) {
+            throw new \RuntimeException('Gagal menulis file backup terenkripsi');
+        }
+        @chmod($destination, 0600);
+    }
+
+    public function resolveEncryptionKey(): string
+    {
+        $configured = (string) config('services.backup.encryption_key', '');
+
+        if ($configured !== '') {
+            $decoded = str_starts_with($configured, 'base64:')
+                ? base64_decode(substr($configured, 7), true)
+                : base64_decode($configured, true);
+
+            if ($decoded !== false && strlen($decoded) === 32) {
+                return $decoded;
+            }
+
+            return hash('sha256', $configured, true);
+        }
+
+        $appKey = (string) config('app.key');
+        if ($appKey === '') {
+            throw new \RuntimeException('APP_KEY atau BACKUP_ENCRYPTION_KEY wajib diisi.');
+        }
+        $decoded = str_starts_with($appKey, 'base64:') ? base64_decode(substr($appKey, 7), true) : $appKey;
+
+        return hash('sha256', 'backup|'.($decoded ?: $appKey), true);
+    }
+
     private function findMysqldumpPath(): string
     {
-        $isWindows = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN';
-        
-        // Coba beberapa lokasi umum
-        $locations = [];
-        
-        if ($isWindows) {
-            // Lokasi umum di Windows
-            $locations = [
-                'mysqldump',
-                'C:\laragon\bin\mysql\mysql-8.0\bin\mysqldump.exe',
-                'C:\laragon\bin\mysql\mysql-8.0\bin\mysqldump',
-                'C:\xampp\mysql\bin\mysqldump.exe',
-                'C:\wamp\bin\mysql\mysql8.0.30\bin\mysqldump.exe',
-                'C:\Program Files\MySQL\MySQL Server 8.0\bin\mysqldump.exe',
-                'C:\Program Files\MySQL\MySQL Server 5.7\bin\mysqldump.exe',
-            ];
-        } else {
-            // Linux/Mac
-            $locations = [
-                'mysqldump',
-                '/usr/bin/mysqldump',
-                '/usr/local/bin/mysqldump',
-                '/opt/homebrew/bin/mysqldump',
-            ];
-        }
-        
-        foreach ($locations as $location) {
-            $result = null;
-            exec(sprintf('which %s 2>nul', escapeshellarg($location)), $_, $result);
-            if ($result === 0) {
-                return $location;
+        $candidates = PHP_OS_FAMILY === 'Windows'
+            ? ['mysqldump', 'C:\\laragon\\bin\\mysql\\mysql-8.0\\bin\\mysqldump.exe', 'C:\\xampp\\mysql\\bin\\mysqldump.exe']
+            : ['mysqldump', '/usr/bin/mysqldump', '/usr/local/bin/mysqldump', '/opt/homebrew/bin/mysqldump'];
+
+        foreach ($candidates as $candidate) {
+            if (str_contains($candidate, DIRECTORY_SEPARATOR) && is_file($candidate)) {
+                return $candidate;
             }
-            
-            // Cek langsung file exists untuk Windows
-            if ($isWindows && file_exists($location)) {
-                return $location;
+
+            $which = PHP_OS_FAMILY === 'Windows' ? 'where' : 'which';
+            exec($which.' '.escapeshellarg($candidate).' 2>/dev/null', $out, $code);
+            if ($code === 0 && ! empty($out[0])) {
+                return trim($out[0]);
             }
         }
-        
+
         return '';
     }
 
-    /**
-     * Fallback backup menggunakan package spatie/db-dumper jika tersedia.
-     */
-    private function fallbackBackup(string $filepath): int
+    private function cleanOldBackups(string $dir, int $keepDays): void
     {
-        try {
-            $this->warn('⚠️ Trying fallback backup method...');
-            
-            \Spatie\DbDumper\Databases\MySql::create()
-                ->setDbName(config('database.connections.mysql.database'))
-                ->setUserName(config('database.connections.mysql.username'))
-                ->setPassword(config('database.connections.mysql.password'))
-                ->dumpToFile($filepath);
+        $cutoff = now()->subDays(max(1, $keepDays))->timestamp;
 
-            $fileSize = $this->formatBytes(filesize($filepath));
-            $this->info("✅ Fallback backup completed ({$fileSize})");
-            
-            return Command::SUCCESS;
-        } catch (\Throwable $e) {
-            $this->error('❌ Fallback backup also failed: ' . $e->getMessage());
-            return Command::FAILURE;
-        }
-    }
-
-    /**
-     * Kompress backup file dengan gzip.
-     */
-    private function compressBackup(string $filepath): void
-    {
-        $this->line('🗜️ Compressing backup...');
-        
-        try {
-            $gzFilepath = $filepath . '.gz';
-            $file = fopen($filepath, 'rb');
-            $gz = gzopen($gzFilepath, 'wb9');
-            
-            while (!feof($file)) {
-                gzwrite($gz, fread($file, 1024 * 512));
-            }
-            
-            fclose($file);
-            gzclose($gz);
-            
-            // Hapus file SQL asli, simpan yang .gz saja
-            unlink($filepath);
-            
-            $compressedSize = $this->formatBytes(filesize($gzFilepath));
-            $this->info("✅ Compressed to: {$compressedSize}");
-        } catch (\Throwable $e) {
-            $this->warn("⚠️ Compression failed: {$e->getMessage()}");
-        }
-    }
-
-    /**
-     * Hapus backup lama berdasarkan retention policy.
-     */
-    private function cleanOldBackups(int $keepDays): void
-    {
-        $this->line("🧹 Cleaning backups older than {$keepDays} days...");
-        
-        $backupDir = storage_path('app/backups');
-        $files = glob($backupDir . '/backup_*.{sql,sql.gz}', GLOB_BRACE);
-        $cutoffTime = now()->subDays($keepDays)->timestamp;
-        $deletedCount = 0;
-
-        foreach ($files as $file) {
-            if (filemtime($file) < $cutoffTime) {
-                unlink($file);
-                $deletedCount++;
+        foreach (glob($dir.'/backup_*.{sql,sql.gz,sql.gz.enc}', GLOB_BRACE) ?: [] as $file) {
+            if (filemtime($file) < $cutoff) {
+                @unlink($file);
             }
         }
+    }
 
-        if ($deletedCount > 0) {
-            $this->info("✅ Deleted {$deletedCount} old backup(s)");
-        } else {
-            $this->line('ℹ️ No old backups to delete');
+    private function cleanOldRemoteBackups(string $disk, int $keepDays): void
+    {
+        try {
+            $cutoff = now()->subDays(max(1, $keepDays))->timestamp;
+            foreach (Storage::disk($disk)->files('backups') as $file) {
+                if (Storage::disk($disk)->lastModified($file) < $cutoff) {
+                    Storage::disk($disk)->delete($file);
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Gagal membersihkan backup lama di remote disk', ['disk' => $disk, 'error' => $e->getMessage()]);
         }
     }
 
-    /**
-     * Format bytes to human-readable size.
-     */
-    private function formatBytes(int $bytes): string
+    private function safeName(string $name): string
     {
-        $units = ['B', 'KB', 'MB', 'GB'];
-        $bytes = max($bytes, 0);
-        $pow = floor(($bytes ? log($bytes) : 0) / log(1024));
-        $pow = min($pow, count($units) - 1);
-        $bytes /= (1 << (10 * $pow));
-        
-        return round($bytes, 2) . ' ' . $units[$pow];
+        return preg_replace('/[^A-Za-z0-9_-]/', '_', $name) ?: 'database';
     }
 }

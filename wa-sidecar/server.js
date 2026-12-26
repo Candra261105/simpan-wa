@@ -17,6 +17,7 @@ const sessionRoute = require('./src/routes/session');
 const messageRoute = require('./src/routes/message');
 const healthRoute  = require('./src/routes/health');
 const { requireSecret, errorHandler } = require('./src/middleware/auth');
+const redisBus = require('./src/utils/redisBus');
 
 
 
@@ -26,7 +27,7 @@ const { requireSecret, errorHandler } = require('./src/middleware/auth');
 const PORT     = parseInt(process.env.PORT || '3001');
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
-logger.info(`🚀 Memulai Cortex WA Sidecar v3.0 — NODE_ENV: ${NODE_ENV}`);
+logger.info(`🚀 Memulai SIMPAN WA Sidecar — NODE_ENV: ${NODE_ENV}`);
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Express App
@@ -41,16 +42,16 @@ app.use(helmet({
 
 // ── CORS ───────────────────────────────────────────────────────
 const allowedOrigins = [
-    process.env.LARAVEL_APP_URL || 'http://localhost',
+    process.env.LARAVEL_APP_URL,
+    ...(process.env.CORS_ALLOWED_ORIGINS || '').split(','),
     'http://localhost',
-    'http://localhost',
-    'http://localhost',
-];
+    'http://127.0.0.1',
+].map((o) => (o || '').trim()).filter(Boolean);
 
 app.use(cors({
     origin: function (origin, callback) {
         if (!origin) return callback(null, true);
-        if (allowedOrigins.some(o => origin.startsWith(o))) {
+        if (allowedOrigins.includes(origin)) {
             return callback(null, true);
         }
         logger.warn(`CORS blocked: ${origin}`);
@@ -131,7 +132,7 @@ async function start() {
         logger.warn('   Periksa konfigurasi DB_* di file wa-sidecar/.env');
     }
 
-    const server = app.listen(PORT, '127.0.0.1', () => {
+    const server = app.listen(PORT, process.env.HOST || '127.0.0.1', () => {
         logger.info(`✅ WA Sidecar berjalan di http://127.0.0.1:${PORT}`);
         logger.info(`   Env     : ${NODE_ENV}`);
         logger.info(`   DB      : ${dbOk ? '✅ Terhubung' : '❌ Tidak terhubung'}`);
@@ -153,6 +154,13 @@ async function start() {
             logger.info('⏳ Akan memulihkan session WA dalam 5 detik...');
             setTimeout(() => sm.restoreSessionsFromDB(), 5000);
         }
+
+        // C1 — Redis pub/sub (opsional)
+        redisBus.startRedisBus({
+            onTyping: (sessionKey, to) => sm.sendTyping(sessionKey, to),
+            onSend: (sessionKey, payload) => sm.sendMessage(sessionKey, payload.to, payload.message, payload.quoted_message_id || null),
+            onConnect: (sessionKey) => sm.getOrCreate(sessionKey),
+        }).catch(() => {});
     });
 
     server.on('error', (err) => {
@@ -174,6 +182,7 @@ async function start() {
 
         server.close(async () => {
             await sm.shutdownAll();
+            await redisBus.stopRedisBus();
             await db.closePool();
             logger.info('✅ Server berhenti dengan bersih');
             process.exit(0);

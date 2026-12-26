@@ -70,6 +70,7 @@
 
             <!-- Mobile User Info (Right Side) -->
             <div class="flex items-center gap-1 sm:gap-2 flex-shrink-0">
+                <button type="button" @click="$store.theme.toggle()" class="btn btn-ghost btn-sm" aria-label="Ganti tema terang atau gelap">◐</button>
                 @php
                     $user = auth()->user();
                 @endphp

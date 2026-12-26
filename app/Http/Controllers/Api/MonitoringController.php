@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Helpers\KeywordHelper;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\AiOperation;
@@ -9,7 +10,7 @@ use App\Models\Chat;
 use App\Models\HandoverLog;
 use App\Models\User;
 use App\Models\WhatsAppSession;
-use App\Services\QuestionAnswerMatcher;
+use App\Services\MonitoringCacheService;
 use App\Support\PeriodFilter;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
@@ -22,9 +23,9 @@ use Illuminate\Support\Facades\DB;
 class MonitoringController extends Controller
 {
     public function __construct(
-        private readonly \App\Services\MonitoringCacheService $cacheService
+        private readonly MonitoringCacheService $cacheService
     ) {}
-    
+
     public function index(Request $request): JsonResponse
     {
         $data = $this->gatherData($request);
@@ -33,19 +34,19 @@ class MonitoringController extends Controller
         $pendingAiOps = AiOperation::forUser($user->id)->whereIn('status', ['pending', 'running'])->count();
 
         return response()->json([
-            'period'           => $data['period'],
-            'overview'         => $data['overview'],
-            'response_time'    => $data['response_time'],
+            'period' => $data['period'],
+            'overview' => $data['overview'],
+            'response_time' => $data['response_time'],
             'sla_distribution' => $data['sla_distribution'],
             'handover_details' => $data['handover_details'],
-            'units'            => $data['units'],
-            'top_contacts'     => $data['top_contacts'],
-            'top_messages'     => $data['top_messages'],
-            'recent_logins'    => $data['recent_logins'],
-            'busiest_wilayah'  => $data['busiest_wilayah'],
-            'recommendations'   => $data['recommendations'],
-            'pending_ai_ops'   => $pendingAiOps,
-            'cached_at'        => now()->toIso8601String(),
+            'units' => $data['units'],
+            'top_contacts' => $data['top_contacts'],
+            'top_messages' => $data['top_messages'],
+            'recent_logins' => $data['recent_logins'],
+            'busiest_wilayah' => $data['busiest_wilayah'],
+            'recommendations' => $data['recommendations'],
+            'pending_ai_ops' => $pendingAiOps,
+            'cached_at' => now()->toIso8601String(),
         ]);
     }
 
@@ -64,24 +65,24 @@ class MonitoringController extends Controller
         $wilayahFilter = $request->input('wilayah') && $request->input('wilayah') !== 'Semua Wilayah' ? $request->input('wilayah') : 'Semua Wilayah';
 
         $pdf = Pdf::loadView('monitoring.pdf', [
-            'user'           => $user,
-            'period'         => $periodLabel,
+            'user' => $user,
+            'period' => $periodLabel,
             'wilayah_filter' => $wilayahFilter,
-            'sections'       => $sections,
-            'overview'       => $data['overview'],
-            'units'          => collect($data['units']),
-            'topContacts'    => collect($data['top_contacts']),
-            'topMessages'    => collect($data['top_messages']),
-            'recentLogins'   => collect($data['recent_logins']),
+            'sections' => $sections,
+            'overview' => $data['overview'],
+            'units' => collect($data['units']),
+            'topContacts' => collect($data['top_contacts']),
+            'topMessages' => collect($data['top_messages']),
+            'recentLogins' => collect($data['recent_logins']),
             'busiestWilayah' => collect($data['busiest_wilayah']),
             'recommendations' => collect($data['recommendations']),
-            'responseTime'   => $data['response_time'],
+            'responseTime' => $data['response_time'],
             'slaDistribution' => $data['sla_distribution'],
         ]);
         $pdf->setPaper('a4', 'portrait');
 
         $slug = preg_replace('/[^a-z0-9]+/i', '-', strtolower($periodLabel));
-        $wilayahSlug = $wilayahFilter ? '-' . preg_replace('/[^a-z0-9]+/i', '-', strtolower($wilayahFilter)) : '';
+        $wilayahSlug = $wilayahFilter ? '-'.preg_replace('/[^a-z0-9]+/i', '-', strtolower($wilayahFilter)) : '';
 
         return $pdf->download("monitoring-pst-{$slug}{$wilayahSlug}.pdf");
     }
@@ -101,9 +102,9 @@ class MonitoringController extends Controller
             $userQuery->where('wilayah', $actor->wilayah);
         } elseif ($wilayahFilter && $wilayahFilter !== 'Semua Wilayah') {
             if ($wilayahFilter === 'BPS Provinsi Kepulauan Bangka Belitung') {
-                $userQuery->where(function($q) use ($wilayahFilter) {
+                $userQuery->where(function ($q) use ($wilayahFilter) {
                     $q->where('wilayah', $wilayahFilter)
-                      ->orWhere('wilayah', 'Provinsi Kepulauan Bangka Belitung');
+                        ->orWhere('wilayah', 'Provinsi Kepulauan Bangka Belitung');
                 });
             } else {
                 $userQuery->where('wilayah', $wilayahFilter);
@@ -118,9 +119,9 @@ class MonitoringController extends Controller
             $chatBase->where('wilayah', $actor->wilayah);
         } elseif ($wilayahFilter && $wilayahFilter !== 'Semua Wilayah') {
             if ($wilayahFilter === 'BPS Provinsi Kepulauan Bangka Belitung') {
-                $chatBase->where(function($q) use ($wilayahFilter) {
+                $chatBase->where(function ($q) use ($wilayahFilter) {
                     $q->where('wilayah', $wilayahFilter)
-                      ->orWhere('wilayah', 'Provinsi Kepulauan Bangka Belitung');
+                        ->orWhere('wilayah', 'Provinsi Kepulauan Bangka Belitung');
                 });
             } else {
                 $chatBase->where('wilayah', $wilayahFilter);
@@ -131,47 +132,47 @@ class MonitoringController extends Controller
         PeriodFilter::apply($periodInbound, $year, $month);
 
         $todayStart = now()->startOfDay();
-        $todayEnd   = $todayStart->copy()->addDay();
-        $weekStart  = now()->startOfWeek()->startOfDay();
+        $todayEnd = $todayStart->copy()->addDay();
+        $weekStart = now()->startOfWeek()->startOfDay();
 
         $overview = [
-            'active_users'       => $userIds->count(),
-            'wa_connected'       => WhatsAppSession::whereIn('wilayah', $wilayahs)->where('connected', true)->count(),
-            'wa_disconnected'    => WhatsAppSession::whereIn('wilayah', $wilayahs)->where('connected', false)->count(),
-            'chats_period'       => (clone $periodInbound)->count(),
-            'chats_today'        => (clone $chatBase)->inbound()->where('timestamp', '>=', $todayStart)->where('timestamp', '<', $todayEnd)->count(),
-            'chats_week'         => (clone $chatBase)->inbound()->where('timestamp', '>=', $weekStart)->count(),
-            'unique_contacts'    => (clone $periodInbound)->distinct('contact_number')->count('contact_number'),
-            'auto_replied'       => (clone $periodInbound)->where('is_auto_replied', true)->count(),
-            'pending_reply'      => (clone $chatBase)->inbound()->where('status', 'unread')->count(),
-            'handovers_period'   => $this->handoverCount($actor, $userIds, $year, $month, $wilayahFilter),
-            
+            'active_users' => $userIds->count(),
+            'wa_connected' => WhatsAppSession::whereIn('wilayah', $wilayahs)->where('connected', true)->count(),
+            'wa_disconnected' => WhatsAppSession::whereIn('wilayah', $wilayahs)->where('connected', false)->count(),
+            'chats_period' => (clone $periodInbound)->count(),
+            'chats_today' => (clone $chatBase)->inbound()->where('timestamp', '>=', $todayStart)->where('timestamp', '<', $todayEnd)->count(),
+            'chats_week' => (clone $chatBase)->inbound()->where('timestamp', '>=', $weekStart)->count(),
+            'unique_contacts' => (clone $periodInbound)->distinct('contact_number')->count('contact_number'),
+            'auto_replied' => (clone $periodInbound)->where('is_auto_replied', true)->count(),
+            'pending_reply' => (clone $chatBase)->inbound()->where('status', 'unread')->count(),
+            'handovers_period' => $this->handoverCount($actor, $userIds, $year, $month, $wilayahFilter),
+
             // AI Resolution Rate
-            'ai_handled'         => (clone $periodInbound)->where('is_auto_replied', true)->count(),
-            'manual_handled'     => (clone $periodInbound)->where('is_auto_replied', false)->count(),
-            'resolution_rate'    => (clone $periodInbound)->count() > 0 
-                ? round(((clone $periodInbound)->where('is_auto_replied', true)->count() / (clone $periodInbound)->count()) * 100, 1) 
+            'ai_handled' => (clone $periodInbound)->where('is_auto_replied', true)->count(),
+            'manual_handled' => (clone $periodInbound)->where('is_auto_replied', false)->count(),
+            'resolution_rate' => (clone $periodInbound)->count() > 0
+                ? round(((clone $periodInbound)->where('is_auto_replied', true)->count() / (clone $periodInbound)->count()) * 100, 1)
                 : 0,
 
             // Voice Statistics
-            'voice_questions'    => (clone $periodInbound)->where('is_voice_question', true)->count(),
-            'voice_answers'      => (clone $chatBase)->where('direction', 'outbound')->where('is_voice_answer', true)->whereYear('timestamp', $year)->when($month, fn($q) => $q->whereMonth('timestamp', $month))->count(),
-            'total_voice_duration' => (clone $chatBase)->whereYear('timestamp', $year)->when($month, fn($q) => $q->whereMonth('timestamp', $month))->sum('audio_duration_seconds'),
+            'voice_questions' => (clone $periodInbound)->where('is_voice_question', true)->count(),
+            'voice_answers' => (clone $chatBase)->where('direction', 'outbound')->where('is_voice_answer', true)->whereYear('timestamp', $year)->when($month, fn ($q) => $q->whereMonth('timestamp', $month))->count(),
+            'total_voice_duration' => (clone $chatBase)->whereYear('timestamp', $year)->when($month, fn ($q) => $q->whereMonth('timestamp', $month))->sum('audio_duration_seconds'),
         ];
 
         $units = $this->buildUnitsTable($actor, $userIds, $year, $month, $todayStart->toDateString());
 
         $topContacts = (clone $periodInbound)
-            ->select('contact_number', 'contact_name', 'wilayah', DB::raw('COUNT(*) as message_count'))
-            ->groupBy('contact_number', 'contact_name', 'wilayah')
+            ->select('contact_number', 'wilayah', DB::raw('COUNT(*) as message_count'))
+            ->groupBy('contact_number', 'wilayah')
             ->orderByDesc('message_count')
             ->limit(10)
             ->get()
             ->map(fn ($row) => [
                 'contact_number' => $row->contact_number,
-                'contact_name'   => $row->contact_name,
-                'wilayah'        => $row->wilayah,
-                'message_count'  => (int) $row->message_count,
+                'contact_name' => $this->resolveContactName($row->contact_number, $row->wilayah),
+                'wilayah' => $row->wilayah,
+                'message_count' => (int) $row->message_count,
             ])
             ->all();
 
@@ -216,7 +217,7 @@ class MonitoringController extends Controller
             }
 
             $answerText = trim($row->message ?? '');
-            if ($row->message_type === 'audio' && !empty($row->transcription)) {
+            if ($row->message_type === 'audio' && ! empty($row->transcription)) {
                 $answerText = trim($row->transcription);
             }
 
@@ -232,7 +233,7 @@ class MonitoringController extends Controller
             if ($row->replied_to_id && $repliedChats->has($row->replied_to_id)) {
                 $question = $repliedChats->get($row->replied_to_id);
                 $questionText = trim($question->message ?? '');
-                if ($question->message_type === 'audio' && !empty($question->transcription)) {
+                if ($question->message_type === 'audio' && ! empty($question->transcription)) {
                     $questionText = trim($question->transcription);
                 }
                 if ($this->isGreetingOrSpam($questionText)) {
@@ -240,22 +241,23 @@ class MonitoringController extends Controller
                 }
             }
 
-            if (!$questionText) {
+            if (! $questionText) {
                 // Cari pertanyaan awal (pertama secara kronologis) yang bukan sapaan
                 $inboundPool = ($allInboundByContact[$row->contact_number] ?? collect())
-                    ->filter(fn($m) => $m->timestamp < $row->timestamp)
+                    ->filter(fn ($m) => $m->timestamp < $row->timestamp)
                     ->reverse()
                     ->first(function ($m) {
                         $text = trim($m->message ?? '');
-                        if ($m->message_type === 'audio' && !empty($m->transcription)) {
+                        if ($m->message_type === 'audio' && ! empty($m->transcription)) {
                             $text = trim($m->transcription);
                         }
-                        return !$this->isGreetingOrSpam($text);
+
+                        return ! $this->isGreetingOrSpam($text);
                     });
 
                 if ($inboundPool) {
                     $questionText = trim($inboundPool->message ?? '');
-                    if ($inboundPool->message_type === 'audio' && !empty($inboundPool->transcription)) {
+                    if ($inboundPool->message_type === 'audio' && ! empty($inboundPool->transcription)) {
                         $questionText = trim($inboundPool->transcription);
                     }
                 }
@@ -263,20 +265,20 @@ class MonitoringController extends Controller
 
             $contactsProcessed[$row->contact_number] = $row->timestamp;
 
-            if (!$questionText) {
+            if (! $questionText) {
                 continue;
             }
 
             $topic = $this->extractTopic($questionText, $answerText);
 
             $qaPairs[] = [
-                'topic'          => $topic,
+                'topic' => $topic,
                 'contact_number' => $row->contact_number,
-                'contact_name'   => $row->contact_name ?? 'Tanpa Nama',
-                'wilayah'        => $row->wilayah ?? 'Tidak Diketahui',
-                'message'        => $questionText,
-                'answer'         => $answerText,
-                'timestamp'      => $row->timestamp->toIso8601String(),
+                'contact_name' => $row->contact_name ?? 'Tanpa Nama',
+                'wilayah' => $row->wilayah ?? 'Tidak Diketahui',
+                'message' => $questionText,
+                'answer' => $answerText,
+                'timestamp' => $row->timestamp->toIso8601String(),
             ];
         }
 
@@ -300,7 +302,7 @@ class MonitoringController extends Controller
                 $formatRequest = null;
                 foreach ($outbounds->sortBy('timestamp') as $ob) {
                     $obText = trim($ob->message ?? '');
-                    if ($ob->message_type === 'audio' && !empty($ob->transcription)) {
+                    if ($ob->message_type === 'audio' && ! empty($ob->transcription)) {
                         $obText = trim($ob->transcription);
                     }
                     if ($this->isFormatRequest($obText)) {
@@ -317,13 +319,13 @@ class MonitoringController extends Controller
                     foreach ($sortedInbounds as $in) {
                         if ($in->timestamp > $formatRequest->timestamp) {
                             $text = trim($in->message ?? '');
-                            if ($in->message_type === 'audio' && !empty($in->transcription)) {
+                            if ($in->message_type === 'audio' && ! empty($in->transcription)) {
                                 $text = trim($in->transcription);
                             }
                             if ($text === '' || $this->isGreetingOrSpam($text)) {
                                 continue;
                             }
-                            if (!$firstSubstantive) {
+                            if (! $firstSubstantive) {
                                 $firstSubstantive = $text;
                             }
                             if ($this->isFormatResponse($text)) {
@@ -336,43 +338,43 @@ class MonitoringController extends Controller
                 }
 
                 // Prioritas 2: Fallback — cari pertanyaan pertama (kronologis) yang bukan sapaan
-                if (!$question) {
+                if (! $question) {
                     foreach ($inbounds->sortBy('timestamp') as $in) {
                         $text = trim($in->message ?? '');
-                        if ($in->message_type === 'audio' && !empty($in->transcription)) {
+                        if ($in->message_type === 'audio' && ! empty($in->transcription)) {
                             $text = trim($in->transcription);
                         }
-                        if ($text !== '' && !$this->isGreetingOrSpam($text)) {
+                        if ($text !== '' && ! $this->isGreetingOrSpam($text)) {
                             $question = $text;
                             break;
                         }
                     }
                 }
-                if (!$question) {
+                if (! $question) {
                     return null;
                 }
 
                 // Cari jawaban yang paling cocok (kata kunci bersama terbanyak)
-                $qKeywords = \App\Helpers\KeywordHelper::extractKeywords($question);
+                $qKeywords = KeywordHelper::extractKeywords($question);
                 $dataKeywords = $this->extractDataKeywords($question);
                 $bestAnswer = null;
                 $bestScore = 0;
                 $bestTimestamp = null;
                 $outbounds = $outboundSorted[$contact] ?? collect();
 
-                $hasDataKeywords = !empty($dataKeywords);
+                $hasDataKeywords = ! empty($dataKeywords);
                 $keywordSource = $hasDataKeywords ? $dataKeywords : $qKeywords;
 
-                if (!empty($keywordSource)) {
+                if (! empty($keywordSource)) {
                     foreach ($outbounds as $ob) {
                         $aText = trim($ob->message ?? '');
-                        if ($ob->message_type === 'audio' && !empty($ob->transcription)) {
+                        if ($ob->message_type === 'audio' && ! empty($ob->transcription)) {
                             $aText = trim($ob->transcription);
                         }
                         if ($this->isGreetingOrSpam($aText) || $this->isFormatRequest($aText) || str_starts_with($aText, '[')) {
                             continue;
                         }
-                        $aKeywords = \App\Helpers\KeywordHelper::extractKeywords($aText);
+                        $aKeywords = KeywordHelper::extractKeywords($aText);
 
                         $score = 0;
 
@@ -400,25 +402,25 @@ class MonitoringController extends Controller
                 if ($bestAnswer && $bestScore > 0) {
                     return [
                         'contact_number' => $contact,
-                        'contact_name'   => $contactName,
-                        'wilayah'        => $wilayah,
-                        'message'        => $question,
-                        'answer'         => $bestAnswer,
-                        'timestamp'      => $bestTimestamp?->toIso8601String(),
+                        'contact_name' => $contactName,
+                        'wilayah' => $wilayah,
+                        'message' => $question,
+                        'answer' => $bestAnswer,
+                        'timestamp' => $bestTimestamp?->toIso8601String(),
                     ];
                 }
 
                 // Fallback cerdas: cari jawaban dengan skor konten tertinggi
                 $topic = $this->extractTopic($question, '');
                 $coreAnswer = $this->findCoreAnswer($items, $topic);
-                if ($coreAnswer && !$this->isGreetingOrSpam($coreAnswer)) {
+                if ($coreAnswer && ! $this->isGreetingOrSpam($coreAnswer)) {
                     return [
                         'contact_number' => $contact,
-                        'contact_name'   => $contactName,
-                        'wilayah'        => $wilayah,
-                        'message'        => $question,
-                        'answer'         => $coreAnswer,
-                        'timestamp'      => $items->sortByDesc('timestamp')->first()['timestamp'] ?? now()->toIso8601String(),
+                        'contact_name' => $contactName,
+                        'wilayah' => $wilayah,
+                        'message' => $question,
+                        'answer' => $coreAnswer,
+                        'timestamp' => $items->sortByDesc('timestamp')->first()['timestamp'] ?? now()->toIso8601String(),
                     ];
                 }
 
@@ -438,18 +440,18 @@ class MonitoringController extends Controller
             ->limit(10)
             ->get()
             ->map(fn ($log) => [
-                'user_id'    => $log->user_id,
-                'nama'       => $log->user?->nama,
-                'username'   => $log->user?->username,
-                'wilayah'    => $log->user?->wilayah,
-                'role'       => $log->user?->role,
+                'user_id' => $log->user_id,
+                'nama' => $log->user?->nama,
+                'username' => $log->user?->username,
+                'wilayah' => $log->user?->wilayah,
+                'role' => $log->user?->role,
                 'ip_address' => $log->ip_address,
                 'created_at' => $log->created_at,
             ])
             ->all();
 
         $busiestWilayah = [];
-        if ($actor->isProvinsi() && (!$wilayahFilter || $wilayahFilter === 'Semua Wilayah')) {
+        if ($actor->isProvinsi() && (! $wilayahFilter || $wilayahFilter === 'Semua Wilayah')) {
             $wilayahQ = Chat::query()
                 ->where('direction', 'inbound')
                 ->whereIn('wilayah', $wilayahs);
@@ -463,7 +465,7 @@ class MonitoringController extends Controller
                 ->get()
                 ->map(fn ($row) => [
                     'wilayah' => $row->wilayah,
-                    'total'   => (int) $row->total,
+                    'total' => (int) $row->total,
                 ])
                 ->all();
         }
@@ -479,18 +481,18 @@ class MonitoringController extends Controller
         $recommendations = $this->buildRecommendations($overview, $responseTimeData['summary'], $slaDistribution, $busiestWilayah);
 
         return [
-            'period'           => ['year' => $year, 'month' => $month],
-            'period_label'     => $periodLabel,
-            'overview'         => $overview,
-            'response_time'    => $responseTimeData['summary'],
+            'period' => ['year' => $year, 'month' => $month],
+            'period_label' => $periodLabel,
+            'overview' => $overview,
+            'response_time' => $responseTimeData['summary'],
             'sla_distribution' => $slaDistribution,
             'handover_details' => $handoverDetails,
-            'units'            => $units,
-            'top_contacts'     => $topContacts,
-            'top_messages'     => $topMessages,
-            'recent_logins'    => $recentLogins,
-            'busiest_wilayah'  => $busiestWilayah,
-            'recommendations'   => $recommendations,
+            'units' => $units,
+            'top_contacts' => $topContacts,
+            'top_messages' => $topMessages,
+            'recent_logins' => $recentLogins,
+            'busiest_wilayah' => $busiestWilayah,
+            'recommendations' => $recommendations,
         ];
     }
 
@@ -498,30 +500,31 @@ class MonitoringController extends Controller
     {
         $items = [];
         if (($overview['pending_reply'] ?? 0) > 0) {
-            $items[] = ['level' => 'danger', 'title' => 'Prioritaskan pesan belum dibalas', 'detail' => ($overview['pending_reply'] ?? 0) . ' pesan masih menunggu tindak lanjut petugas.'];
+            $items[] = ['level' => 'danger', 'title' => 'Prioritaskan pesan belum dibalas', 'detail' => ($overview['pending_reply'] ?? 0).' pesan masih menunggu tindak lanjut petugas.'];
         }
         if (($responseTime['average_minutes'] ?? 0) > 5) {
-            $items[] = ['level' => 'warning', 'title' => 'Response time perlu diturunkan', 'detail' => 'Rata-rata respons ' . $responseTime['average_minutes'] . ' menit. Evaluasi beban petugas dan template jawaban.'];
+            $items[] = ['level' => 'warning', 'title' => 'Response time perlu diturunkan', 'detail' => 'Rata-rata respons '.$responseTime['average_minutes'].' menit. Evaluasi beban petugas dan template jawaban.'];
         }
         if (($sla['over_5min']['percentage'] ?? 0) > 30) {
-            $items[] = ['level' => 'warning', 'title' => 'SLA merah meningkat', 'detail' => $sla['over_5min']['percentage'] . '% respons lebih dari 5 menit.'];
+            $items[] = ['level' => 'warning', 'title' => 'SLA merah meningkat', 'detail' => $sla['over_5min']['percentage'].'% respons lebih dari 5 menit.'];
         }
-        if (!empty($busiestWilayah[0])) {
-            $items[] = ['level' => 'info', 'title' => 'Wilayah permintaan tertinggi', 'detail' => $busiestWilayah[0]['wilayah'] . ' menerima ' . $busiestWilayah[0]['total'] . ' pesan pada periode ini.'];
+        if (! empty($busiestWilayah[0])) {
+            $items[] = ['level' => 'info', 'title' => 'Wilayah permintaan tertinggi', 'detail' => $busiestWilayah[0]['wilayah'].' menerima '.$busiestWilayah[0]['total'].' pesan pada periode ini.'];
         }
         if (($overview['unique_contacts'] ?? 0) > 20) {
             $items[] = ['level' => 'success', 'title' => 'Susun template FAQ bulanan', 'detail' => 'Kontak unik cukup tinggi. Gunakan topik berulang untuk membuat template jawaban resmi BPS.'];
         }
+
         return $items;
     }
 
     private function handoverCount($actor, $userIds, int $year, ?int $month, ?string $wilayahFilter = null): int
     {
         $q = HandoverLog::query()
-            ->when(! $actor->isProvinsi(), fn ($query) => $query->whereHas('chat', fn($cq) => $cq->where('wilayah', $actor->wilayah)))
+            ->when(! $actor->isProvinsi(), fn ($query) => $query->whereHas('chat', fn ($cq) => $cq->where('wilayah', $actor->wilayah)))
             ->when($actor->isProvinsi() && $userIds->isNotEmpty(), function ($query) use ($userIds) {
                 $wilayahs = User::whereIn('id', $userIds)->distinct()->pluck('wilayah');
-                $query->whereHas('chat', fn($cq) => $cq->whereIn('wilayah', $wilayahs));
+                $query->whereHas('chat', fn ($cq) => $cq->whereIn('wilayah', $wilayahs));
             });
 
         return PeriodFilter::apply($q, $year, $month, 'created_at')->count();
@@ -542,33 +545,33 @@ class MonitoringController extends Controller
         return $users->map(function (User $user) use ($year, $month, $todayStart, $todayEnd) {
             $session = $user->whatsappSession;
 
-            $chatQ   = Chat::where('wilayah', $user->wilayah)->where('direction', 'inbound');
+            $chatQ = Chat::where('wilayah', $user->wilayah)->where('direction', 'inbound');
             $periodQ = PeriodFilter::apply(clone $chatQ, $year, $month);
 
             // Calculate response time stats for this unit
             $responseTimeStats = $this->calculateUserResponseTimes($user->wilayah, $year, $month);
 
             return [
-                'id'              => $user->id,
-                'nama'            => $user->nama,
-                'username'        => $user->username,
-                'role'            => $user->role,
-                'wilayah'         => $user->wilayah,
-                'status'          => $user->status,
-                'last_login'      => $user->last_login,
-                'wa_connected'    => (bool) ($session?->connected),
-                'wa_number'       => $session?->wa_number,
-                'wa_name'         => $session?->wa_name,
+                'id' => $user->id,
+                'nama' => $user->nama,
+                'username' => $user->username,
+                'role' => $user->role,
+                'wilayah' => $user->wilayah,
+                'status' => $user->status,
+                'last_login' => $user->last_login,
+                'wa_connected' => (bool) ($session?->connected),
+                'wa_number' => $session?->wa_number,
+                'wa_name' => $session?->wa_name,
                 'messages_period' => (clone $periodQ)->count(),
-                'messages_today'  => (clone $chatQ)->where('timestamp', '>=', $todayStart)->where('timestamp', '<', $todayEnd)->count(),
+                'messages_today' => (clone $chatQ)->where('timestamp', '>=', $todayStart)->where('timestamp', '<', $todayEnd)->count(),
                 'unique_contacts' => (clone $periodQ)->distinct('contact_number')->count('contact_number'),
-                'auto_replied'    => (clone $periodQ)->where('is_auto_replied', true)->count(),
-                'unread'          => Chat::where('wilayah', $user->wilayah)->inbound()->where('status', 'unread')->count(),
+                'auto_replied' => (clone $periodQ)->where('is_auto_replied', true)->count(),
+                'unread' => Chat::where('wilayah', $user->wilayah)->inbound()->where('status', 'unread')->count(),
                 'avg_response_time_seconds' => $responseTimeStats['average_seconds'] ?? 0,
                 'avg_response_time_minutes' => $responseTimeStats['average_minutes'] ?? 0,
                 'avg_response_time_auto_seconds' => $responseTimeStats['average_auto_seconds'] ?? 0,
                 'avg_response_time_manual_seconds' => $responseTimeStats['average_manual_seconds'] ?? 0,
-                'total_measured'  => $responseTimeStats['total_measured'] ?? 0,
+                'total_measured' => $responseTimeStats['total_measured'] ?? 0,
             ];
         })->values()->all();
     }
@@ -595,7 +598,7 @@ class MonitoringController extends Controller
              AVG(CASE WHEN is_auto_replied = 0 THEN response_time_seconds ELSE NULL END) as avg_manual'
         )->first();
 
-        if (!$result || !$result->total_all) {
+        if (! $result || ! $result->total_all) {
             return [
                 'average_seconds' => 0,
                 'average_minutes' => 0,
@@ -605,7 +608,7 @@ class MonitoringController extends Controller
                 'slowest_minutes' => 0,
                 'average_auto_seconds' => 0,
                 'average_manual_seconds' => 0,
-                'total_measured'  => 0,
+                'total_measured' => 0,
             ];
         }
 
@@ -625,7 +628,7 @@ class MonitoringController extends Controller
             'slowest_minutes' => round($maxSeconds / 60, 1),
             'average_auto_seconds' => $avgAutoSeconds,
             'average_manual_seconds' => $avgManualSeconds,
-            'total_measured'  => (int) $result->total_all,
+            'total_measured' => (int) $result->total_all,
         ];
     }
 
@@ -637,8 +640,8 @@ class MonitoringController extends Controller
     {
         $wilayahs = (clone User::query()->whereIn('id', $userIds))->distinct()->pluck('wilayah');
         $query = Chat::query()
-            ->when(!$actor->isProvinsi(), fn($q) => $q->where('wilayah', $actor->wilayah))
-            ->when($actor->isProvinsi() && $wilayahs->isNotEmpty(), fn($q) => $q->whereIn('wilayah', $wilayahs))
+            ->when(! $actor->isProvinsi(), fn ($q) => $q->where('wilayah', $actor->wilayah))
+            ->when($actor->isProvinsi() && $wilayahs->isNotEmpty(), fn ($q) => $q->whereIn('wilayah', $wilayahs))
             ->where('direction', 'inbound')
             ->whereNotNull('response_time_seconds');
 
@@ -654,7 +657,7 @@ class MonitoringController extends Controller
                     'fastest_minutes' => 0,
                     'slowest_seconds' => 0,
                     'slowest_minutes' => 0,
-                    'total_measured'  => 0,
+                    'total_measured' => 0,
                 ],
                 'raw_times' => [],
             ];
@@ -672,7 +675,7 @@ class MonitoringController extends Controller
                 'fastest_minutes' => round($minSeconds / 60, 1),
                 'slowest_seconds' => $maxSeconds,
                 'slowest_minutes' => round($maxSeconds / 60, 1),
-                'total_measured'  => count($responseTimes),
+                'total_measured' => count($responseTimes),
             ],
             'raw_times' => $responseTimes,
         ];
@@ -728,10 +731,10 @@ class MonitoringController extends Controller
     private function getHandoverDetails($actor, $userIds, int $year, ?int $month, ?string $wilayahFilter = null): array
     {
         $query = HandoverLog::query()
-            ->when(!$actor->isProvinsi(), fn($q) => $q->whereHas('chat', fn($cq) => $cq->where('wilayah', $actor->wilayah)))
+            ->when(! $actor->isProvinsi(), fn ($q) => $q->whereHas('chat', fn ($cq) => $cq->where('wilayah', $actor->wilayah)))
             ->when($actor->isProvinsi() && $userIds->isNotEmpty(), function ($q) use ($userIds) {
                 $wilayahs = User::whereIn('id', $userIds)->distinct()->pluck('wilayah');
-                $q->whereHas('chat', fn($cq) => $cq->whereIn('wilayah', $wilayahs));
+                $q->whereHas('chat', fn ($cq) => $cq->whereIn('wilayah', $wilayahs));
             })
             ->with(['chat:id,contact_number,contact_name,message']);
 
@@ -800,9 +803,9 @@ class MonitoringController extends Controller
         } elseif ($wilayahFilter && $wilayahFilter !== 'Semua Wilayah') {
             // FIX: Some users might have 'Provinsi Kepulauan Bangka Belitung' instead of 'BPS Provinsi Kepulauan Bangka Belitung'
             if ($wilayahFilter === 'BPS Provinsi Kepulauan Bangka Belitung') {
-                $userQuery->where(function($q) use ($wilayahFilter) {
+                $userQuery->where(function ($q) use ($wilayahFilter) {
                     $q->where('wilayah', $wilayahFilter)
-                      ->orWhere('wilayah', 'Provinsi Kepulauan Bangka Belitung');
+                        ->orWhere('wilayah', 'Provinsi Kepulauan Bangka Belitung');
                 });
             } else {
                 $userQuery->where('wilayah', $wilayahFilter);
@@ -823,6 +826,7 @@ class MonitoringController extends Controller
 
         $userBreakdown = $users->map(function (User $user) use ($year, $month) {
             $stats = $this->calculateUserResponseTimes($user->wilayah, $year, $month);
+
             return [
                 'user_id' => $user->id,
                 'nama' => $user->nama,
@@ -998,31 +1002,31 @@ class MonitoringController extends Controller
     private function handoverReasonLabel(string $reason): string
     {
         return match ($reason) {
-            'not_recognized'    => 'Nomor Tidak Dikenal',
-            'need_clarification'=> 'Butuh Klarifikasi',
-            'user_request'      => 'Permintaan User',
-            'frustration'       => 'Pelanggan Frustrasi',
-            default             => ucfirst(str_replace('_', ' ', $reason)),
+            'not_recognized' => 'Nomor Tidak Dikenal',
+            'need_clarification' => 'Butuh Klarifikasi',
+            'user_request' => 'Permintaan User',
+            'frustration' => 'Pelanggan Frustrasi',
+            default => ucfirst(str_replace('_', ' ', $reason)),
         };
     }
 
     private function extractTopic(string $question, string $answer): string
     {
-        $lower = mb_strtolower(trim($question . ' ' . $answer));
+        $lower = mb_strtolower(trim($question.' '.$answer));
 
         $topics = [
-            'Data Kemiskinan'      => ['penduduk miskin', 'miskin', 'kemiskinan', 'fakir', 'pendapatan', 'pengeluaran', 'gaji', 'upah', 'sosial', 'bantuan sosial', 'bansos', 'pkh', 'subsidi', 'gakin', 'rumah tangga miskin'],
-            'Data Kependudukan'    => ['penduduk', 'kk', 'ktp', 'keluarga', 'kependudukan', 'kelahiran', 'kematian', 'usia', 'umur', 'laki-laki', 'perempuan', 'jenis kelamin', 'kepadatan', 'populasi', 'warga', 'rakyat', 'jiwa'],
-            'Data Pertanian'       => ['panen', 'pertanian', 'padi', 'gabah', 'tanam', 'lahan', 'sawah', 'kebun', 'perkebunan', 'holtikultura', 'sayur', 'buah', 'palawija', 'produksi pangan', 'ketahanan pangan'],
+            'Data Kemiskinan' => ['penduduk miskin', 'miskin', 'kemiskinan', 'fakir', 'pendapatan', 'pengeluaran', 'gaji', 'upah', 'sosial', 'bantuan sosial', 'bansos', 'pkh', 'subsidi', 'gakin', 'rumah tangga miskin'],
+            'Data Kependudukan' => ['penduduk', 'kk', 'ktp', 'keluarga', 'kependudukan', 'kelahiran', 'kematian', 'usia', 'umur', 'laki-laki', 'perempuan', 'jenis kelamin', 'kepadatan', 'populasi', 'warga', 'rakyat', 'jiwa'],
+            'Data Pertanian' => ['panen', 'pertanian', 'padi', 'gabah', 'tanam', 'lahan', 'sawah', 'kebun', 'perkebunan', 'holtikultura', 'sayur', 'buah', 'palawija', 'produksi pangan', 'ketahanan pangan'],
             'Data Ekonomi & Bisnis' => ['pdrb', 'ekonomi', 'bisnis', 'usaha', 'perusahaan', 'industri', 'manufaktur', 'perdagangan', 'ekspor', 'impor', 'neraca', 'inflasi', 'harga', 'indeks', 'konsumsi', 'investasi', 'umkm'],
-            'Data Pendidikan'      => ['pendidikan', 'sekolah', 'siswa', 'guru', 'universitas', 'mahasiswa', 'perguruan tinggi', 'kampus', 'sekolah dasar', 'putus sekolah', 'melek huruf', 'angkatan sekolah'],
-            'Data Kesehatan'       => ['kesehatan', 'rumah sakit', 'puskesmas', 'dokter', 'pasien', 'imunisasi', 'gizi', 'stunting', 'balita', 'keluarga berencana', 'penyakit', 'bpjs', 'jaminan kesehatan'],
-            'Data Infrastruktur'   => ['infrastruktur', 'jalan', 'jembatan', 'listrik', 'air', 'sanitasi', 'perumahan', 'bangunan', 'konstruksi', 'rumah', 'hunian', 'jalan raya', 'transportasi'],
-            'Data Tenaga Kerja'    => ['tenaga kerja', 'pekerja', 'pengangguran', 'penganggur', 'lapangan kerja', 'lowongan', 'buruh', 'karyawan', 'tpt', 'tpak', 'upah minimum', 'umr'],
-            'Data Pariwisata'      => ['pariwisata', 'wisata', 'wisatawan', 'hotel', 'restoran', 'penginapan', 'destinasi', 'turis', 'mancanegara', 'wisman', 'kunjungan'],
-            'Data Publikasi'       => ['publikasi', 'buku', 'laporan', 'statistik daerah', 'kecamatan dalam angka', 'kota dalam angka', 'provinsi dalam angka', 'susenas', 'sakernas', 'survei', 'seruti'],
-            'Layanan & Informasi'  => ['jam', 'buka', 'tutup', 'layanan', 'informasi', 'alamat', 'lokasi', 'kantor', 'telepon', 'fax', 'email', 'website', 'pengaduan', 'komplain', 'keluhan', 'daftar', 'registrasi', 'pendaftaran', 'cara'],
-            'Permintaan Data/BPS'  => ['rilis', 'berita resmi', 'brs'],
+            'Data Pendidikan' => ['pendidikan', 'sekolah', 'siswa', 'guru', 'universitas', 'mahasiswa', 'perguruan tinggi', 'kampus', 'sekolah dasar', 'putus sekolah', 'melek huruf', 'angkatan sekolah'],
+            'Data Kesehatan' => ['kesehatan', 'rumah sakit', 'puskesmas', 'dokter', 'pasien', 'imunisasi', 'gizi', 'stunting', 'balita', 'keluarga berencana', 'penyakit', 'bpjs', 'jaminan kesehatan'],
+            'Data Infrastruktur' => ['infrastruktur', 'jalan', 'jembatan', 'listrik', 'air', 'sanitasi', 'perumahan', 'bangunan', 'konstruksi', 'rumah', 'hunian', 'jalan raya', 'transportasi'],
+            'Data Tenaga Kerja' => ['tenaga kerja', 'pekerja', 'pengangguran', 'penganggur', 'lapangan kerja', 'lowongan', 'buruh', 'karyawan', 'tpt', 'tpak', 'upah minimum', 'umr'],
+            'Data Pariwisata' => ['pariwisata', 'wisata', 'wisatawan', 'hotel', 'restoran', 'penginapan', 'destinasi', 'turis', 'mancanegara', 'wisman', 'kunjungan'],
+            'Data Publikasi' => ['publikasi', 'buku', 'laporan', 'statistik daerah', 'kecamatan dalam angka', 'kota dalam angka', 'provinsi dalam angka', 'susenas', 'sakernas', 'survei', 'seruti'],
+            'Layanan & Informasi' => ['jam', 'buka', 'tutup', 'layanan', 'informasi', 'alamat', 'lokasi', 'kantor', 'telepon', 'fax', 'email', 'website', 'pengaduan', 'komplain', 'keluhan', 'daftar', 'registrasi', 'pendaftaran', 'cara'],
+            'Permintaan Data/BPS' => ['rilis', 'berita resmi', 'brs'],
         ];
 
         foreach ($topics as $topic => $keywords) {
@@ -1038,14 +1042,14 @@ class MonitoringController extends Controller
 
     private function findCoreAnswer($items, string $topic): string
     {
-        $allAnswers = $items->pluck('answer')->filter(fn($a) => !$this->isGreetingOrSpam($a));
+        $allAnswers = $items->pluck('answer')->filter(fn ($a) => ! $this->isGreetingOrSpam($a));
 
         if ($allAnswers->isEmpty()) {
             return $items->first()['answer'];
         }
 
         $boilerplate = ['survei kepuasan', 'bintang', 'skm', 'puas', 'responden', 's.bps',
-                        'terima kasih telah menghubungi', 'mohon maaf', 'anda terhubung ke petugas'];
+            'terima kasih telah menghubungi', 'mohon maaf', 'anda terhubung ke petugas'];
 
         $scored = $allAnswers->map(function ($answer) use ($boilerplate, $topic) {
             $score = 0;
@@ -1165,7 +1169,7 @@ class MonitoringController extends Controller
             return [];
         }
 
-        return \App\Helpers\KeywordHelper::extractKeywords($dataText);
+        return KeywordHelper::extractKeywords($dataText);
     }
 
     private function isGreetingOrSpam(string $text): bool
@@ -1201,7 +1205,7 @@ class MonitoringController extends Controller
             return true;
         }
 
-        if (mb_strlen($lower) < 4 && !preg_match('/\p{L}{2,}/u', $lower)) {
+        if (mb_strlen($lower) < 4 && ! preg_match('/\p{L}{2,}/u', $lower)) {
             return true;
         }
 
@@ -1247,5 +1251,18 @@ class MonitoringController extends Controller
 
         return false;
     }
-}
 
+    private function resolveContactName(?string $contactNumber, ?string $wilayah = null): ?string
+    {
+        if (! $contactNumber) {
+            return null;
+        }
+
+        return Chat::query()
+            ->where('contact_number', $contactNumber)
+            ->when($wilayah, fn ($q) => $q->where('wilayah', $wilayah))
+            ->whereNotNull('contact_name')
+            ->orderByDesc('timestamp')
+            ->value('contact_name');
+    }
+}

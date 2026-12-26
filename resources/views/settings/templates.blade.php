@@ -50,6 +50,12 @@
                             <template x-if="tpl.category">
                                 <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-blue-100 text-blue-700" x-text="tpl.category"></span>
                             </template>
+                            <template x-if="tpl.type === 'buttons'">
+                                <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-100 text-amber-700">Pilihan Bernomor</span>
+                            </template>
+                            <template x-if="tpl.source === 'faq_cluster'">
+                                <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 text-emerald-700">Auto FAQ</span>
+                            </template>
                         </div>
                         <div class="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap line-clamp-3" x-text="tpl.content"></div>
                         <template x-if="tpl.keywords && tpl.keywords.length">
@@ -61,6 +67,7 @@
                         </template>
                     </div>
                     <div class="flex gap-1 shrink-0">
+                        <button x-show="!tpl.is_active" @click="publish(tpl)" class="btn btn-primary btn-xs">Review &amp; Terbitkan</button>
                         <button @click="openForm(tpl)" class="btn btn-outline btn-xs" title="Edit">
                             <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                         </button>
@@ -115,14 +122,30 @@
                     <div>
                         <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Konten Template</label>
                         <textarea x-model="form.content" rows="6"
-                                  placeholder="Tulis template balasan di sini..."
+                                  placeholder="Tulis template balasan di sini... Gunakan @{{nama}} untuk variabel."
                                   class="input w-full text-sm resize-y"></textarea>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Tipe Template</label>
+                            <select x-model="form.type" class="input w-full text-sm">
+                                <option value="text">Teks biasa</option>
+                                <option value="buttons">Pilihan bernomor (tombol)</option>
+                                <option value="quick_reply">Balasan cepat</option>
+                            </select>
+                        </div>
+                        <div x-show="form.type === 'buttons'">
+                            <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Pilihan Tombol (maks 3, satu per baris)</label>
+                            <textarea x-model="form.buttonsText" rows="3"
+                                      placeholder="Contoh:&#10;Minta data statistik&#10;Konsultasi metodologi&#10;Hubungi petugas"
+                                      class="input w-full text-xs resize-y"></textarea>
+                        </div>
                     </div>
                 </div>
                 <div class="p-5 border-t border-slate-100 flex justify-end gap-2" style="background-color: white !important;">
                     <button @click="showForm = false" class="btn btn-outline btn-sm">Batal</button>
                     <button @click="save()" :disabled="saving" class="btn btn-primary btn-sm">
-                        <template x-if="!saving">Save</template>
+                        <template x-if="!saving">Simpan</template>
                         <template x-if="saving">Menyimpan...</template>
                     </button>
                 </div>
@@ -146,7 +169,7 @@ function templatePage() {
         showForm: false,
         editing: null,
         keywordInput: '',
-        form: { title: '', category: '', content: '', keywords: [] },
+        form: { title: '', category: '', content: '', keywords: [], type: 'text', buttonsText: '' },
 
         async init() {
             await this.loadCategories();
@@ -157,6 +180,7 @@ function templatePage() {
             this.loading = true;
             try {
                 const params = new URLSearchParams();
+                params.set('drafts', '1');
                 if (this.search) params.set('search', this.search);
                 if (this.filterCategory) params.set('category', this.filterCategory);
                 const r = await apiFetch('/api/templates?' + params.toString());
@@ -185,10 +209,12 @@ function templatePage() {
                     category: tpl.category || '',
                     content: tpl.content,
                     keywords: tpl.keywords || [],
+                    type: tpl.type || 'text',
+                    buttonsText: (tpl.buttons || []).map(b => typeof b === 'string' ? b : (b.label || b.text || '')).filter(Boolean).join('\n'),
                 };
             } else {
                 this.editing = null;
-                this.form = { title: '', category: '', content: '', keywords: [] };
+                this.form = { title: '', category: '', content: '', keywords: [], type: 'text', buttonsText: '' };
             }
             this.showForm = true;
         },
@@ -211,11 +237,16 @@ function templatePage() {
                 const url = this.editing ? `/api/templates/${this.editing}` : '/api/templates';
                 const method = this.editing ? 'PUT' : 'POST';
 
+                const buttons = this.form.type === 'buttons'
+                    ? this.form.buttonsText.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 3).map(label => ({ label }))
+                    : null;
                 const body = {
                     title: this.form.title.trim(),
                     content: this.form.content.trim(),
                     category: this.form.category.trim() || null,
                     keywords: this.form.keywords,
+                    type: this.form.type || 'text',
+                    buttons,
                 };
 
                 const r = await apiFetch(url, { method, body: JSON.stringify(body) });
@@ -234,6 +265,14 @@ function templatePage() {
             } finally {
                 this.saving = false;
             }
+        },
+
+        async publish(tpl) {
+            if (!confirm('Sudah memeriksa isi jawaban ini? Terbitkan untuk digunakan petugas?')) return;
+            const r = await apiFetch(`/api/templates/${tpl.id}`, {
+                method: 'PUT', body: JSON.stringify({ is_active: true })
+            });
+            if (r.ok) { toast('Template diterbitkan', 'success'); await this.load(); }
         },
 
         async hapus(tpl) {

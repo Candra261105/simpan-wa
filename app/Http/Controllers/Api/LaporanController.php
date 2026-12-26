@@ -17,8 +17,8 @@ class LaporanController extends Controller
 {
     public function getData(Request $request): JsonResponse
     {
-        $user  = Auth::user();
-        $year  = (int) $request->input('year', now()->year);
+        $user = Auth::user();
+        $year = (int) $request->input('year', now()->year);
         $month = $request->input('month') ? (int) $request->input('month') : null;
 
         $q = $this->baseInboundQuery($user, $year, $month);
@@ -34,26 +34,26 @@ class LaporanController extends Controller
                 ->groupBy('period')->orderBy('period')->get()
                 ->map(fn ($r) => [
                     'period' => Carbon::create()->month($r->period)->translatedFormat('F'),
-                    'count'  => (int) $r->count,
+                    'count' => (int) $r->count,
                 ]);
         }
 
-        $topContacts = (clone $q)->select('contact_number', 'contact_name', DB::raw('COUNT(*) as count'))
-            ->groupBy('contact_number', 'contact_name')
+        $topContacts = (clone $q)->select('contact_number', DB::raw('COUNT(*) as count'))
+            ->groupBy('contact_number')
             ->orderByDesc('count')
             ->limit(10)
             ->get()
             ->map(fn ($r) => [
                 'contact_number' => $r->contact_number,
-                'contact_name'   => $r->contact_name,
-                'count'          => (int) $r->count,
+                'contact_name' => $this->resolveContactName($r->contact_number),
+                'count' => (int) $r->count,
             ]);
 
         return response()->json([
-            'summary'      => $summary,
-            'series'       => $series,
+            'summary' => $summary,
+            'series' => $series,
             'top_contacts' => $topContacts,
-            'period'       => $month
+            'period' => $month
                 ? Carbon::create($year, $month)->translatedFormat('F Y')
                 : (string) $year,
         ]);
@@ -64,15 +64,15 @@ class LaporanController extends Controller
      */
     public function listRows(Request $request): JsonResponse
     {
-        $user  = Auth::user();
-        $year  = (int) $request->input('year', now()->year);
+        $user = Auth::user();
+        $year = (int) $request->input('year', now()->year);
         $month = $request->input('month') ? (int) $request->input('month') : null;
-        $type  = $request->input('type', 'messages'); // messages | contacts
+        $type = $request->input('type', 'messages'); // messages | contacts
 
         // Cache monitoring data for 10 minutes to prevent repeated heavy aggregations
         $cacheKey = "monitoring_{$type}_{$user->id}_{$year}_{$month}";
-        
-        $data = Cache::remember($cacheKey, 600, function() use ($user, $year, $month, $type) {
+
+        $data = Cache::remember($cacheKey, 600, function () use ($user, $year, $month, $type) {
             $q = $this->baseInboundQuery($user, $year, $month);
 
             if ($type === 'contacts') {
@@ -80,22 +80,25 @@ class LaporanController extends Controller
                     ->select(
                         DB::raw('MIN(id) as id'),
                         'contact_number',
-                        'contact_name',
                         DB::raw('COUNT(*) as message_count'),
                         DB::raw('MAX(timestamp) as last_message_at')
                     )
-                    ->groupBy('contact_number', 'contact_name')
+                    ->groupBy('contact_number')
                     ->orderByDesc('message_count')
                     ->limit(200) // Reduced from 500 for better performance
                     ->get()
-                    ->map(fn ($r) => [
-                        'id'             => $r->id,
-                        'contact_number' => $r->contact_number,
-                        'contact_name'   => $r->contact_name,
-                        'message_count'  => (int) $r->message_count,
-                        'last_message_at'=> $r->last_message_at,
-                        'label'          => ($r->contact_name ?: $r->contact_number) . " ({$r->message_count} pesan)",
-                    ]);
+                    ->map(function ($r) {
+                        $name = $this->resolveContactName($r->contact_number);
+
+                        return [
+                            'id' => $r->id,
+                            'contact_number' => $r->contact_number,
+                            'contact_name' => $name,
+                            'message_count' => (int) $r->message_count,
+                            'last_message_at' => $r->last_message_at,
+                            'label' => ($name ?: $r->contact_number)." ({$r->message_count} pesan)",
+                        ];
+                    });
             }
 
             return (clone $q)
@@ -104,15 +107,15 @@ class LaporanController extends Controller
                 ->limit(200) // Reduced from 500
                 ->get()
                 ->map(fn (Chat $c) => [
-                    'id'             => $c->id,
+                    'id' => $c->id,
                     'contact_number' => $c->contact_number,
-                    'contact_name'   => $c->contact_name,
-                    'message'        => mb_substr($c->message ?? '', 0, 100),
-                    'message_type'   => $c->message_type,
-                    'sentiment'      => $c->sentiment,
-                    'is_auto_replied'=> (bool) $c->is_auto_replied,
-                    'timestamp'      => $c->timestamp?->toIso8601String(),
-                    'label'          => ($c->contact_name ?: $c->contact_number) . ' — ' . mb_substr($c->message ?? '', 0, 50),
+                    'contact_name' => $c->contact_name,
+                    'message' => mb_substr($c->message ?? '', 0, 100),
+                    'message_type' => $c->message_type,
+                    'sentiment' => $c->sentiment,
+                    'is_auto_replied' => (bool) $c->is_auto_replied,
+                    'timestamp' => $c->timestamp?->toIso8601String(),
+                    'label' => ($c->contact_name ?: $c->contact_number).' — '.mb_substr($c->message ?? '', 0, 50),
                 ]);
         });
 
@@ -121,8 +124,8 @@ class LaporanController extends Controller
 
     public function downloadPdf(Request $request): Response
     {
-        $user  = Auth::user();
-        $year  = (int) $request->input('year', now()->year);
+        $user = Auth::user();
+        $year = (int) $request->input('year', now()->year);
         $month = $request->input('month') ? (int) $request->input('month') : null;
 
         $sections = $request->input('sections', 'summary,sentiment,contacts,volume');
@@ -132,7 +135,7 @@ class LaporanController extends Controller
         $sections = array_values($sections);
 
         $scope = $request->input('scope', 'summary'); // summary | messages | contacts | selected
-        $ids   = $request->input('ids', []);
+        $ids = $request->input('ids', []);
         if (is_string($ids)) {
             $ids = array_filter(array_map('trim', explode(',', $ids)));
         }
@@ -157,7 +160,7 @@ class LaporanController extends Controller
                     ->groupBy('period')->orderBy('period')->get()
                     ->map(fn ($r) => [
                         'period' => Carbon::create()->month($r->period)->translatedFormat('F'),
-                        'count'  => (int) $r->count,
+                        'count' => (int) $r->count,
                     ])
                     ->values()
                     ->all();
@@ -166,11 +169,16 @@ class LaporanController extends Controller
 
         $topContacts = collect();
         if (in_array('contacts', $sections, true) && $scope !== 'messages') {
-            $topContacts = (clone $q)->select('contact_number', 'contact_name', DB::raw('COUNT(*) as count'))
-                ->groupBy('contact_number', 'contact_name')
+            $topContacts = (clone $q)->select('contact_number', DB::raw('COUNT(*) as count'))
+                ->groupBy('contact_number')
                 ->orderByDesc('count')
                 ->limit(50)
-                ->get();
+                ->get()
+                ->map(fn ($r) => (object) [
+                    'contact_number' => $r->contact_number,
+                    'contact_name' => $this->resolveContactName($r->contact_number),
+                    'count' => (int) $r->count,
+                ]);
         }
 
         $messageRows = collect();
@@ -186,16 +194,21 @@ class LaporanController extends Controller
         if ($scope === 'contacts' || ($scope === 'selected' && ! empty($ids) && $request->input('row_type') === 'contacts')) {
             $cq = (clone $q)->select(
                 'contact_number',
-                'contact_name',
                 DB::raw('COUNT(*) as count'),
                 DB::raw('MAX(timestamp) as last_at')
-            )->groupBy('contact_number', 'contact_name');
+            )->groupBy('contact_number');
 
             if ($scope === 'selected' && ! empty($ids)) {
                 $cq->whereIn('id', $ids);
             }
 
-            $contactRows = $cq->orderByDesc('count')->limit(100)->get();
+            $contactRows = $cq->orderByDesc('count')->limit(100)->get()
+                ->map(fn ($r) => (object) [
+                    'contact_number' => $r->contact_number,
+                    'contact_name' => $this->resolveContactName($r->contact_number),
+                    'count' => (int) $r->count,
+                    'last_at' => $r->last_at,
+                ]);
         }
 
         $pdf = Pdf::loadView('laporan.pdf', compact(
@@ -239,11 +252,24 @@ class LaporanController extends Controller
         return [
             'total_messages' => (int) ($row->total_messages ?? 0),
             'total_contacts' => (int) ($row->total_contacts ?? 0),
-            'auto_replied'   => (int) ($row->auto_replied ?? 0),
+            'auto_replied' => (int) ($row->auto_replied ?? 0),
             'voice_messages' => (int) ($row->voice_messages ?? 0),
-            'positif'        => (int) ($row->positif ?? 0),
-            'netral'         => (int) ($row->netral ?? 0),
-            'negatif'        => (int) ($row->negatif ?? 0),
+            'positif' => (int) ($row->positif ?? 0),
+            'netral' => (int) ($row->netral ?? 0),
+            'negatif' => (int) ($row->negatif ?? 0),
         ];
+    }
+
+    private function resolveContactName(?string $contactNumber): ?string
+    {
+        if (! $contactNumber) {
+            return null;
+        }
+
+        return Chat::query()
+            ->where('contact_number', $contactNumber)
+            ->whereNotNull('contact_name')
+            ->orderByDesc('timestamp')
+            ->value('contact_name');
     }
 }

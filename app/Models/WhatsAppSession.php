@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 /**
  * Session WA per WILAYAH — satu nomor WA untuk satu wilayah.
@@ -25,12 +26,14 @@ class WhatsAppSession extends Model
     protected $fillable = [
         'id', 'user_id', 'wilayah', 'region_code', 'session_key', 'connected',
         'wa_number', 'wa_name', 'qr_code', 'connected_at', 'last_heartbeat',
+        'last_status_event', 'last_status_at',
     ];
 
     protected $casts = [
-        'connected'      => 'boolean',
-        'connected_at'   => 'datetime',
+        'connected' => 'boolean',
+        'connected_at' => 'datetime',
         'last_heartbeat' => 'datetime',
+        'last_status_at' => 'datetime',
     ];
 
     public function user(): BelongsTo
@@ -55,14 +58,21 @@ class WhatsAppSession extends Model
 
     public static function ensureForUser(User $user): self
     {
+        if ($user->trashed()) {
+            $existing = static::where('wilayah', $user->wilayah)->first();
+            if ($existing) {
+                return $existing;
+            }
+        }
+
         return static::firstOrCreate(
             ['wilayah' => $user->wilayah],
             [
-                'id'          => (string) \Illuminate\Support\Str::uuid(),
-                'user_id'     => $user->id,
+                'id' => (string) Str::uuid(),
+                'user_id' => $user->id,
                 'region_code' => $user->region_code,
-                'session_key' => 'wa_user_' . str_replace('-', '', $user->id),
-                'connected'   => false,
+                'session_key' => 'wa_user_'.str_replace('-', '', $user->id),
+                'connected' => false,
             ]
         );
     }

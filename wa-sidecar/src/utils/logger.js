@@ -14,9 +14,19 @@ if (!fs.existsSync(LOG_DIR)) {
 }
 
 const { combine, timestamp, printf, colorize, errors } = format;
+const redact = format(info => {
+    for (const key of ['message', 'stack']) {
+        if (typeof info[key] === 'string') {
+            info[key] = info[key].replace(/\b(?:62|08)\d{7,14}\b/g, '[kontak]')
+                .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]');
+        }
+    }
+    return info;
+});
 
 // Format console: berwarna + mudah dibaca
 const consoleFormat = combine(
+    redact(),
     colorize({ all: true }),
     timestamp({ format: 'HH:mm:ss' }),
     errors({ stack: true }),
@@ -28,6 +38,7 @@ const consoleFormat = combine(
 
 // Format file: JSON structured untuk parsing
 const fileFormat = combine(
+    redact(),
     timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
     errors({ stack: true }),
     format.json()
@@ -35,7 +46,7 @@ const fileFormat = combine(
 
 const logger = createLogger({
     level: LOG_LEVEL,
-    defaultMeta: { service: 'cortex-wa-sidecar' },
+    defaultMeta: { service: 'simpan-wa-sidecar' },
     transports: [
         // Console output
         new transports.Console({

@@ -3,18 +3,20 @@
 namespace App\Exports;
 
 use App\Models\Chat;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 
-class DataExplorerSearchExport implements FromCollection, WithHeadings, WithMapping, ShouldAutoSize
+class DataExplorerSearchExport implements FromCollection, ShouldAutoSize, WithHeadings, WithMapping
 {
     protected array $params;
-    protected ?\Illuminate\Contracts\Auth\Authenticatable $user;
 
-    public function __construct(array $params, ?\Illuminate\Contracts\Auth\Authenticatable $user)
+    protected ?Authenticatable $user;
+
+    public function __construct(array $params, ?Authenticatable $user)
     {
         $this->params = $params;
         $this->user = $user;
@@ -24,7 +26,7 @@ class DataExplorerSearchExport implements FromCollection, WithHeadings, WithMapp
     {
         $q = Chat::inbound()->with('tags');
 
-        if ($this->user && !$this->user->isProvinsi()) {
+        if ($this->user && ! $this->user->isProvinsi()) {
             $q->where('wilayah', $this->user->wilayah);
         }
 
@@ -43,7 +45,7 @@ class DataExplorerSearchExport implements FromCollection, WithHeadings, WithMapp
             $q->where('urgency_level', $urgency);
         }
         if ($contact = $params['contact'] ?? null) {
-            $q->where('contact_number', 'like', "%{$contact}%");
+            $q->textSearch((string) $contact);
         }
         if ($dateFrom = $params['date_from'] ?? null) {
             $q->whereDate('timestamp', '>=', $dateFrom);
@@ -53,17 +55,7 @@ class DataExplorerSearchExport implements FromCollection, WithHeadings, WithMapp
         }
 
         if ($query = $params['query'] ?? null) {
-            $words = array_filter(explode(' ', mb_strtolower(trim($query))));
-            $q->where(function ($sub) use ($words, $query) {
-                foreach ($words as $word) {
-                    if (strlen($word) > 2) {
-                        $sub->where('message', 'like', "%{$word}%");
-                    }
-                }
-                $sub->orWhere('transcription', 'like', "%{$query}%");
-                $sub->orWhere('contact_name', 'like', "%{$query}%");
-                $sub->orWhere('contact_number', 'like', "%{$query}%");
-            });
+            $q->textSearch((string) $query);
         }
 
         return $q->orderByDesc('timestamp')->limit(5000)->get();

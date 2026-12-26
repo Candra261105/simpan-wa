@@ -4,7 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Chat;
+use App\Services\AI\AIProviderManager;
+use App\Services\PiiAuditService;
+use App\Services\WaAudioAnswerResolver;
 use App\Support\ChatCategory;
+use App\Support\MediaValidator;
 use App\Support\PeriodFilter;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
@@ -16,6 +20,8 @@ use Illuminate\Support\Str;
 
 class ChatDocumentationController extends Controller
 {
+    public function __construct(private readonly PiiAuditService $piiAudit) {}
+
     // ── 1. Daftar Percakapan (per kontak) ──────────────────────────────────────
 
     public function conversations(Request $request): JsonResponse
@@ -25,91 +31,81 @@ class ChatDocumentationController extends Controller
 
         $query = Chat::select([
             'id', 'contact_number', 'contact_name', 'message', 'direction',
-            'status', 'is_auto_replied', 'sentiment', 'message_type',
+            'status', 'priority', 'needs_human', 'assigned_to', 'escalated_at',
+            'is_auto_replied', 'sentiment', 'message_type',
             'timestamp', 'wilayah', 'ai_summary', 'screenshot_path',
         ])
             ->forUser($user)
-            ->when($user->isProvinsi(), fn($q) => $q->where('wilayah', $user->wilayah))
+            ->when($user->isProvinsi(), fn ($q) => $q->where('wilayah', $user->wilayah))
             ->where('direction', 'inbound')
-            ->when($request->filled('date'), fn($q) => $q->whereDate('timestamp', $request->date))
-            ->when(!$request->filled('date'), fn($q) => PeriodFilter::apply($q, $year, $month))
-            ->when($request->sentiment && $request->sentiment !== 'all', fn ($q) =>
-                $q->where('sentiment', $request->sentiment)
+            // Filter inbox (G): perlu petugas, prioritas, tugas saya
+            ->when($request->boolean('needs_human'), fn ($q) => $q->where('needs_human', true))
+            ->when($request->filled('priority') && $request->priority !== 'all', fn ($q) => $q->where('priority', $request->priority))
+            ->when($request->boolean('mine'), fn ($q) => $q->where('assigned_to', $user->id))
+            ->when($request->filled('date'), fn ($q) => $q->whereDate('timestamp', $request->date))
+            ->when(! $request->filled('date'), fn ($q) => PeriodFilter::apply($q, $year, $month))
+            ->when($request->sentiment && $request->sentiment !== 'all', fn ($q) => $q->where('sentiment', $request->sentiment)
             )
             ->when($request->category && $request->category !== 'all', function ($q) use ($request) {
-                $cat = $request->category;
-                $q->where(function ($inner) use ($cat) {
-                    match ($cat) {
-                        'Permintaan Data'      => $inner->where('message', 'like', '%data%')
-                                                        ->orWhere('message', 'like', '%statistik%')
-                                                        ->orWhere('message', 'like', '%penduduk%')
-                                                        ->orWhere('message', 'like', '%panen%'),
-                        'Konsultasi Statistik' => $inner->where('message', 'like', '%metodologi%')
-                                                        ->orWhere('message', 'like', '%konsultasi%')
-                                                        ->orWhere('message', 'like', '%inflasi%'),
-                        'Perpustakaan Digital' => $inner->where('message', 'like', '%perpustakaan%')
-                                                        ->orWhere('message', 'like', '%publikasi%'),
-                        'Informasi Umum'       => $inner->where('message', 'like', '%jam%')
-                                                        ->orWhere('message', 'like', '%buka%')
-                                                        ->orWhere('message', 'like', '%layanan%'),
-                        default => null,
-                    };
-                });
+                $keywords = match ($request->category) {
+                    'Permintaan Data' => ['data', 'statistik', 'penduduk', 'panen'],
+                    'Konsultasi Statistik' => ['metodologi', 'konsultasi', 'inflasi'],
+                    'Perpustakaan Digital' => ['perpustakaan', 'publikasi'],
+                    'Informasi Umum' => ['jam', 'buka', 'layanan'],
+                    default => [],
+                };
+                if ($keywords !== []) {
+                    $q->textSearchAny($keywords);
+                }
             })
-            ->when($request->search, fn ($q) =>
-                $q->where(fn ($inner) =>
-                    $inner->where('message', 'like', "%{$request->search}%")
-                          ->orWhere('contact_name', 'like', "%{$request->search}%")
-                          ->orWhere('contact_number', 'like', "%{$request->search}%")
-                )
-            )
-            ->orderByDesc('timestamp')
-            ->limit(500);
+            ->when($request->search, fn ($q) => $q->textSearch((string) $request->search)
+            );
 
-        $grouped = $query->get()
-            ->groupBy('contact_number')
-            ->map(function ($messages) {
-                $messages  = $messages->sortByDesc('timestamp');
-                $latest    = $messages->first(); // Pesan terbaru
-                $firstIn   = $messages->where('direction', 'inbound')->first(); // Inbound terbaru (bukan last!)
-                $hasShot   = $messages->whereNotNull('screenshot_path')->isNotEmpty();
+        // Pagination kontak dilakukan di database, bukan memotong 500 pesan lalu
+        // mengelompokkan di PHP (yang menghilangkan kontak lama secara diam-diam).
+        $query->selectRaw('ROW_NUMBER() OVER (PARTITION BY contact_number ORDER BY timestamp DESC, id DESC) AS conversation_rank')
+            ->selectRaw('COUNT(*) OVER (PARTITION BY contact_number) AS conversation_message_count')
+            ->selectRaw('MAX(screenshot_path) OVER (PARTITION BY contact_number) AS conversation_screenshot');
+        $page = Chat::withoutGlobalScopes()->fromSub($query->toBase(), 'ranked')
+            ->where('conversation_rank', 1)
+            ->orderByDesc('timestamp')->orderBy('id')
+            ->paginate(15);
 
-                return [
-                    'id'               => $latest->id,
-                    'contact_number'   => $latest->contact_number,
-                    'contact_name'     => $latest->contact_name,
-                    'preview'          => Str::limit($firstIn?->message ?? $latest->message, 140),
-                    'timestamp'        => $latest->timestamp?->toIso8601String(),
-                    'timestamp_label'  => $latest->timestamp?->translatedFormat('d M Y, H:i'),
-                    'status'           => $latest->status,
-                    'sentiment'        => $latest->sentiment,
-                    'is_auto_replied'  => (bool) $latest->is_auto_replied,
-                    'message_count'    => $messages->count(),
-                    'category'         => ChatCategory::detect($firstIn?->message ?? $latest->message ?? ''),
-                    'tags'             => ChatCategory::tagsForChat($latest),
-                    'has_screenshot'   => $hasShot,
-                    'screenshot_url'   => $hasShot
-                        ? asset('storage/' . $messages->whereNotNull('screenshot_path')->sortByDesc('timestamp')->first()->screenshot_path)
-                        : null,
-                    'wilayah'          => $latest->wilayah,
-                ];
-            })
-            ->values()
-            ->sortByDesc('timestamp')
-            ->values();
+        $items = $page->getCollection()->map(function ($latest) {
+            $hasShot = (bool) $latest->conversation_screenshot;
 
-        $page    = max(1, (int) $request->input('page', 1));
-        $perPage = 15;
-        $total   = $grouped->count();
-        $items   = $grouped->slice(($page - 1) * $perPage, $perPage)->values();
+            return [
+                'id' => $latest->id,
+                'contact_number' => $latest->contact_number,
+                'contact_name' => $latest->contact_name,
+                'preview' => Str::limit((string) $latest->message, 140),
+                'timestamp' => $latest->timestamp?->toIso8601String(),
+                'timestamp_label' => $latest->timestamp?->translatedFormat('d M Y, H:i'),
+                'status' => $latest->status,
+                'priority' => $latest->priority ?? 'normal',
+                'needs_human' => (bool) ($latest->needs_human ?? false),
+                'assigned_to' => $latest->assigned_to ?? null,
+                'escalated_at' => $latest->escalated_at?->toIso8601String(),
+                'sentiment' => $latest->sentiment,
+                'is_auto_replied' => (bool) $latest->is_auto_replied,
+                'message_count' => (int) $latest->conversation_message_count,
+                'category' => ChatCategory::detect($latest->message ?? ''),
+                'tags' => ChatCategory::tagsForChat($latest),
+                'has_screenshot' => $hasShot,
+                'screenshot_url' => $hasShot
+                    ? asset('storage/'.$latest->conversation_screenshot)
+                    : null,
+                'wilayah' => $latest->wilayah,
+            ];
+        })->values();
 
         return response()->json([
-            'data'         => $items,
-            'current_page' => $page,
-            'last_page'    => max(1, (int) ceil($total / $perPage)),
-            'total'        => $total,
-            'ai_online'    => collect(app(\App\Services\AI\AIProviderManager::class)->getProviderStatus())
-                ->contains(fn ($item) => ($item['status'] ?? null) === 'ok'),
+            'data' => $items,
+            'current_page' => $page->currentPage(),
+            'last_page' => $page->lastPage(),
+            'total' => $page->total(),
+            // Kesehatan AI diperiksa di health check, bukan setiap pemuatan inbox.
+            'ai_online' => null,
         ]);
     }
 
@@ -117,22 +113,22 @@ class ChatDocumentationController extends Controller
 
     public function thread(Request $request, string $contactNumber): JsonResponse
     {
-        $user    = Auth::user();
+        $user = Auth::user();
         $decoded = urldecode($contactNumber);
 
         $query = Chat::select([
-                'id', 'wa_message_id', 'replied_to_id', 'contact_number', 'contact_name', 'message', 'direction',
-                'status', 'is_auto_replied', 'sentiment', 'message_type',
-                'media_path', 'transcription', 'ai_summary', 'timestamp', 'wilayah',
-                'screenshot_path',
-            ])
+            'id', 'wa_message_id', 'replied_to_id', 'contact_number', 'contact_name', 'message', 'direction',
+            'status', 'is_auto_replied', 'sentiment', 'message_type',
+            'media_path', 'transcription', 'ai_summary', 'timestamp', 'wilayah',
+            'screenshot_path',
+        ])
             ->with('repliedTo')
             ->where('contact_number', $decoded)
             ->orderBy('timestamp', 'asc');
 
         // Scope wilayah — filter by wilayah (bukan user_id) agar konsisten dengan conversations()
         $query->forUser($user)
-              ->when($user->isProvinsi(), fn($q) => $q->where('wilayah', $user->wilayah));
+            ->when($user->isProvinsi(), fn ($q) => $q->where('wilayah', $user->wilayah));
 
         // Filter periode opsional
         if ($request->filled('date')) {
@@ -148,51 +144,55 @@ class ChatDocumentationController extends Controller
             $quotedMsg = null;
             if ($msg->repliedTo) {
                 $quotedMsg = [
-                    'id'         => $msg->repliedTo->id,
-                    'message'    => $msg->repliedTo->message,
-                    'direction'  => $msg->repliedTo->direction,
+                    'id' => $msg->repliedTo->id,
+                    'message' => $msg->repliedTo->message,
+                    'direction' => $msg->repliedTo->direction,
                     'contact_name' => $msg->repliedTo->contact_name,
                 ];
             }
 
             return [
-                'id'             => $msg->id,
+                'id' => $msg->id,
                 'contact_number' => $msg->contact_number,
-                'contact_name'   => $msg->contact_name,
-                'message'        => $msg->message,
-                'direction'      => $msg->direction,
-                'status'         => $msg->status,
-                'sentiment'      => $msg->sentiment,
-                'is_auto_replied'=> (bool) $msg->is_auto_replied,
-                'message_type'   => $msg->message_type,
-                'transcription'  => $msg->transcription,
-                'ai_summary'     => $msg->ai_summary,
-                'timestamp'      => $msg->timestamp?->toIso8601String(),
-                'timestamp_label'=> $msg->timestamp?->translatedFormat('d M Y, H:i'),
-                'media_url'      => $msg->media_path ? asset('storage/' . $msg->media_path) : null,
-                'screenshot_url' => $msg->screenshot_path ? asset('storage/' . $msg->screenshot_path) : null,
-                'wilayah'        => $msg->wilayah,
+                'contact_name' => $msg->contact_name,
+                'message' => $msg->message,
+                'direction' => $msg->direction,
+                'status' => $msg->status,
+                'sentiment' => $msg->sentiment,
+                'is_auto_replied' => (bool) $msg->is_auto_replied,
+                'message_type' => $msg->message_type,
+                'transcription' => $msg->transcription,
+                'ai_summary' => $msg->ai_summary,
+                'timestamp' => $msg->timestamp?->toIso8601String(),
+                'timestamp_label' => $msg->timestamp?->translatedFormat('d M Y, H:i'),
+                'media_url' => $msg->media_path ? asset('storage/'.$msg->media_path) : null,
+                'screenshot_url' => $msg->screenshot_path ? asset('storage/'.$msg->screenshot_path) : null,
+                'wilayah' => $msg->wilayah,
                 'quoted_message' => $quotedMsg,
             ];
         });
 
         $screenshots = $allResults->whereNotNull('screenshot_path')
-            ->map(fn($m) => [
-                'url'       => asset('storage/' . $m->screenshot_path),
+            ->map(fn ($m) => [
+                'url' => asset('storage/'.$m->screenshot_path),
                 'timestamp' => $m->timestamp?->toIso8601String(),
-                'label'     => $m->timestamp?->translatedFormat('d M Y, H:i'),
+                'label' => $m->timestamp?->translatedFormat('d M Y, H:i'),
             ])
             ->values();
 
         $info = $messages->first();
 
+        $this->piiAudit->log('docs.thread', $decoded, $info['id'] ?? null, [
+            'total' => $messages->count(),
+        ]);
+
         return response()->json([
             'contact_number' => $decoded,
-            'contact_name'   => $info['contact_name'] ?? null,
-            'wilayah'        => $info['wilayah'] ?? null,
-            'total'          => $messages->count(),
-            'messages'       => $messages->values(),
-            'screenshots'    => $screenshots,
+            'contact_name' => $info['contact_name'] ?? null,
+            'wilayah' => $info['wilayah'] ?? null,
+            'total' => $messages->count(),
+            'messages' => $messages->values(),
+            'screenshots' => $screenshots,
         ]);
     }
 
@@ -200,19 +200,19 @@ class ChatDocumentationController extends Controller
 
     public function exportText(Request $request, string $contactNumber): Response
     {
-        $user    = Auth::user();
+        $user = Auth::user();
         $decoded = urldecode($contactNumber);
 
         $query = Chat::select([
-                'contact_number', 'contact_name', 'message', 'direction',
-                'status', 'is_auto_replied', 'message_type', 'transcription', 'timestamp', 'wilayah',
-            ])
+            'contact_number', 'contact_name', 'message', 'direction',
+            'status', 'is_auto_replied', 'message_type', 'transcription', 'timestamp', 'wilayah',
+        ])
             ->where('contact_number', $decoded)
             ->orderBy('timestamp', 'asc');
 
         // Scope wilayah
         $query->forUser($user)
-              ->when($user->isProvinsi(), fn($q) => $q->where('wilayah', $user->wilayah));
+            ->when($user->isProvinsi(), fn ($q) => $q->where('wilayah', $user->wilayah));
 
         if ($request->filled('date')) {
             $query->whereDate('timestamp', $request->date);
@@ -228,17 +228,17 @@ class ChatDocumentationController extends Controller
         }
 
         $contactName = $messages->first()->contact_name ?? 'Tidak Diketahui';
-        $wilayah     = $messages->first()->wilayah ?? '-';
-        $exportDate  = now()->translatedFormat('d F Y, H:i') . ' WIB';
+        $wilayah = $messages->first()->wilayah ?? '-';
+        $exportDate = now()->translatedFormat('d F Y, H:i').' WIB';
         $periodLabel = $request->filled('month')
-            ? now()->setMonth((int) $request->month)->format('F') . ' ' . $request->input('year', now()->year)
-            : 'Tahun ' . $request->input('year', now()->year);
+            ? now()->setMonth((int) $request->month)->format('F').' '.$request->input('year', now()->year)
+            : 'Tahun '.$request->input('year', now()->year);
 
         // ── Buat konten teks ──
-        $lines   = [];
-        $lines[] = '=' . str_repeat('=', 70);
+        $lines = [];
+        $lines[] = '='.str_repeat('=', 70);
         $lines[] = '  ARSIP PERCAKAPAN WHATSAPP — LAYANAN PST BPS BANGKA BELITUNG';
-        $lines[] = '=' . str_repeat('=', 70);
+        $lines[] = '='.str_repeat('=', 70);
         $lines[] = '';
         $lines[] = "Nomor Kontak : {$decoded}";
         $lines[] = "Nama Kontak  : {$contactName}";
@@ -251,11 +251,11 @@ class ChatDocumentationController extends Controller
         $lines[] = '';
 
         foreach ($messages as $msg) {
-            $ts      = $msg->timestamp?->translatedFormat('d M Y, H:i') ?? '—';
-            $dir     = $msg->direction === 'inbound' ? 'MASYARAKAT' : 'PETUGAS PST';
-            $auto    = $msg->is_auto_replied ? ' [AI]' : '';
+            $ts = $msg->timestamp?->translatedFormat('d M Y, H:i') ?? '—';
+            $dir = $msg->direction === 'inbound' ? 'MASYARAKAT' : 'PETUGAS PST';
+            $auto = $msg->is_auto_replied ? ' [AI]' : '';
             $content = $msg->message_type === 'audio'
-                ? ($msg->transcription ? '[Pesan Suara] ' . $msg->transcription : '[Pesan Suara — tidak ada transkripsi]')
+                ? ($msg->transcription ? '[Pesan Suara] '.$msg->transcription : '[Pesan Suara — tidak ada transkripsi]')
                 : ($msg->message ?? '');
 
             $lines[] = "[{$ts}] {$dir}{$auto}";
@@ -267,11 +267,13 @@ class ChatDocumentationController extends Controller
         $lines[] = '  Dokumen ini merupakan arsip resmi layanan PST BPS Babel.';
         $lines[] = str_repeat('=', 72);
 
-        $content  = implode("\n", $lines);
-        $filename = 'percakapan_' . preg_replace('/\D/', '', $decoded) . '_' . now()->format('Ymd_His') . '.txt';
+        $content = implode("\n", $lines);
+        $filename = 'percakapan_'.preg_replace('/\D/', '', $decoded).'_'.now()->format('Ymd_His').'.txt';
+
+        $this->piiAudit->log('docs.export_text', $decoded, null, ['messages' => $messages->count()]);
 
         return response($content, 200, [
-            'Content-Type'        => 'text/plain; charset=UTF-8',
+            'Content-Type' => 'text/plain; charset=UTF-8',
             'Content-Disposition' => "attachment; filename=\"{$filename}\"",
         ]);
     }
@@ -280,18 +282,18 @@ class ChatDocumentationController extends Controller
 
     public function exportPdf(Request $request, string $contactNumber): Response
     {
-        $user    = Auth::user();
+        $user = Auth::user();
         $decoded = urldecode($contactNumber);
 
         $query = Chat::select([
-                'contact_number', 'contact_name', 'message', 'direction',
-                'status', 'is_auto_replied', 'message_type', 'transcription', 'timestamp', 'wilayah',
-            ])
+            'contact_number', 'contact_name', 'message', 'direction',
+            'status', 'is_auto_replied', 'message_type', 'transcription', 'timestamp', 'wilayah',
+        ])
             ->where('contact_number', $decoded)
             ->orderBy('timestamp', 'asc');
 
         $query->forUser($user)
-              ->when($user->isProvinsi(), fn($q) => $q->where('wilayah', $user->wilayah));
+            ->when($user->isProvinsi(), fn ($q) => $q->where('wilayah', $user->wilayah));
 
         if ($request->filled('date')) {
             $query->whereDate('timestamp', $request->date);
@@ -307,18 +309,21 @@ class ChatDocumentationController extends Controller
         }
 
         $contactName = $messages->first()->contact_name ?? 'Tidak Diketahui';
-        $wilayah     = $messages->first()->wilayah ?? '-';
-        $exportDate  = now()->translatedFormat('d F Y, H:i') . ' WIB';
+        $wilayah = $messages->first()->wilayah ?? '-';
+        $exportDate = now()->translatedFormat('d F Y, H:i').' WIB';
         $periodLabel = $request->filled('month')
-            ? now()->setMonth((int) $request->month)->format('F') . ' ' . $request->input('year', now()->year)
-            : 'Tahun ' . $request->input('year', now()->year);
+            ? now()->setMonth((int) $request->month)->format('F').' '.$request->input('year', now()->year)
+            : 'Tahun '.$request->input('year', now()->year);
 
         $pdf = Pdf::loadView('chat.pdf', compact(
             'decoded', 'contactName', 'wilayah', 'periodLabel', 'exportDate', 'messages'
         ));
         $pdf->setPaper('a4', 'portrait');
 
-        $filename = 'percakapan_' . preg_replace('/\D/', '', $decoded) . '_' . now()->format('Ymd_His') . '.pdf';
+        $filename = 'percakapan_'.preg_replace('/\D/', '', $decoded).'_'.now()->format('Ymd_His').'.pdf';
+
+        $this->piiAudit->log('docs.export_pdf', $decoded, null, ['messages' => $messages->count()]);
+
         return $pdf->download($filename);
     }
 
@@ -328,19 +333,19 @@ class ChatDocumentationController extends Controller
     {
         $request->validate([
             'contact_number' => ['required', 'string'],
-            'image_base64'   => ['required', 'string'],
-            'year'           => ['nullable', 'integer'],
-            'month'          => ['nullable', 'integer'],
+            'image_base64' => ['required', 'string'],
+            'year' => ['nullable', 'integer'],
+            'month' => ['nullable', 'integer'],
         ]);
 
-        $user    = Auth::user();
+        $user = Auth::user();
         $decoded = $request->contact_number;
 
         // Cari chat terbaru kontak ini pada periode yang dipilih
         $latestChat = Chat::where('contact_number', $decoded)
             ->forUser($user)
-            ->when($user->isProvinsi(), fn($q) => $q->where('wilayah', $user->wilayah))
-            ->when($request->filled('year'), function($q) use ($request) {
+            ->when($user->isProvinsi(), fn ($q) => $q->where('wilayah', $user->wilayah))
+            ->when($request->filled('year'), function ($q) use ($request) {
                 PeriodFilter::apply($q, $request->year, $request->month);
             })
             ->orderByDesc('timestamp')
@@ -350,38 +355,34 @@ class ChatDocumentationController extends Controller
             return response()->json(['error' => 'Percakapan tidak ditemukan'], 404);
         }
 
-        // Decode base64
-        $imageData = $request->image_base64;
-        // Handle format: data:image/png;base64,<data>
-        if (str_contains($imageData, ',')) {
-            $imageData = explode(',', $imageData, 2)[1];
+        // B8 — validasi ukuran & MIME asli gambar (PNG/JPEG/WebP, maks 5 MB)
+        $imageCheck = MediaValidator::validateScreenshotBase64((string) $request->image_base64);
+        if (! $imageCheck['ok']) {
+            return response()->json(['error' => $imageCheck['error'] ?? 'Data gambar tidak valid'], 422);
         }
 
-        $binary = base64_decode($imageData);
-        if (! $binary) {
-            return response()->json(['error' => 'Data gambar tidak valid'], 422);
-        }
-
-        // Simpan ke storage
+        // Simpan ke storage dengan ekstensi sesuai MIME terdeteksi
         $wilayahSlug = Str::slug($latestChat->wilayah ?? 'umum');
-        $numberSlug  = preg_replace('/\D/', '', $decoded);
-        
-        // Nama file berdasarkan periode yang dipilih
-        $periodStr = $request->filled('year') 
-            ? $request->year . ($request->filled('month') ? sprintf('%02d', $request->month) : '')
-            : now()->format('Ym');
-            
-        $filename = "screenshots/{$wilayahSlug}/{$numberSlug}_{$periodStr}_" . now()->format('His') . '.png';
+        $numberSlug = preg_replace('/\D/', '', $decoded);
 
-        Storage::disk('public')->put($filename, $binary);
+        // Nama file berdasarkan periode yang dipilih
+        $periodStr = $request->filled('year')
+            ? $request->year.($request->filled('month') ? sprintf('%02d', $request->month) : '')
+            : now()->format('Ym');
+
+        $filename = "screenshots/{$wilayahSlug}/{$numberSlug}_{$periodStr}_".now()->format('His').'.'.$imageCheck['extension'];
+
+        Storage::disk('public')->put($filename, $imageCheck['binary']);
 
         // Update screenshot_path di record terbaru
         $latestChat->update(['screenshot_path' => $filename]);
 
+        $this->piiAudit->log('docs.screenshot', $decoded, $latestChat->id, ['filename' => $filename]);
+
         return response()->json([
-            'success'        => true,
-            'screenshot_url' => asset('storage/' . $filename),
-            'filename'       => $filename,
+            'success' => true,
+            'screenshot_url' => asset('storage/'.$filename),
+            'filename' => $filename,
         ]);
     }
 
@@ -398,13 +399,13 @@ class ChatDocumentationController extends Controller
         $user = Auth::user();
         $chat = Chat::findOrFail($id);
 
-        if (!$user->isProvinsi() && $chat->wilayah !== $user->wilayah) {
+        if (! $user->isProvinsi() && $chat->wilayah !== $user->wilayah) {
             return response()->json(['error' => 'Forbidden'], 403);
         }
 
-        $resolver = app(\App\Services\WaAudioAnswerResolver::class);
+        $resolver = app(WaAudioAnswerResolver::class);
         $wilayah = $chat->wilayah ?? $user->wilayah ?? 'BPS';
-        
+
         // Gunakan resolver yang sama dengan fitur audio/TTS
         $resolved = $resolver->resolve(
             $user,
@@ -417,9 +418,9 @@ class ChatDocumentationController extends Controller
 
         // Jika tidak ada di knowledge base, coba ringkas atau tanya AI secara langsung
         $suggestion = $resolved['answer'];
-        
-        if (!$suggestion) {
-            $aiManager = app(\App\Services\AI\AIProviderManager::class);
+
+        if (! $suggestion) {
+            $aiManager = app(AIProviderManager::class);
             try {
                 $suggestion = $aiManager->generateForUseCase(
                     'chat',
@@ -430,6 +431,8 @@ class ChatDocumentationController extends Controller
                 $suggestion = null;
             }
         }
+
+        $this->piiAudit->log('docs.ai_suggestion', $chat->contact_number, $chat->id);
 
         return response()->json([
             'success' => true,

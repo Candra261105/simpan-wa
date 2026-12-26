@@ -3,10 +3,14 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\AI\AIProviderManager;
 use App\Services\WhatsAppService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Redis;
+use Laravel\Horizon\Contracts\MasterSupervisorRepository;
 
 class HealthController extends Controller
 {
@@ -27,12 +31,13 @@ class HealthController extends Controller
         // Check 1: Database Connection
         try {
             DB::connection()->getPdo();
-            $dbVersion = DB::select('SELECT VERSION() as version')[0]->version ?? 'Unknown';
+            DB::select('SELECT 1');
+            $dbVersion = DB::connection()->getDriverName();
             $checks['database'] = [
                 'status' => 'ok',
                 'message' => 'Connected',
                 'version' => $dbVersion,
-                'response_time' => $this->measureResponseTime(fn() => DB::connection()->getPdo()),
+                'response_time' => $this->measureResponseTime(fn () => DB::connection()->getPdo()),
             ];
         } catch (\Throwable $e) {
             $checks['database'] = [
@@ -45,16 +50,16 @@ class HealthController extends Controller
 
         // Check 2: Cache System
         try {
-            $testKey = 'health_check_' . time();
+            $testKey = 'health_check_'.time();
             Cache::put($testKey, 'test', 5);
             $retrieved = Cache::get($testKey);
             Cache::forget($testKey);
-            
+
             $checks['cache'] = [
                 'status' => $retrieved === 'test' ? 'ok' : 'warning',
                 'message' => $retrieved === 'test' ? 'Working' : 'Not working properly',
                 'driver' => config('cache.default'),
-                'response_time' => $this->measureResponseTime(fn() => Cache::get($testKey)),
+                'response_time' => $this->measureResponseTime(fn () => Cache::get($testKey)),
             ];
         } catch (\Throwable $e) {
             $checks['cache'] = [
@@ -66,15 +71,31 @@ class HealthController extends Controller
 
         // Check 3: WhatsApp Sidecar
         try {
+            $usesRedis = config('cache.default') === 'redis' || config('queue.default') === 'redis';
+            if ($usesRedis) {
+                Redis::connection()->ping();
+                $checks['redis'] = ['status' => 'ok'];
+                if (config('queue.default') === 'redis') {
+                    $masters = app(MasterSupervisorRepository::class)->all();
+                    $checks['workers'] = ['status' => count($masters) > 0 ? 'ok' : 'warning'];
+                }
+            } else {
+                $checks['redis'] = ['status' => 'info', 'message' => 'Redis tidak diaktifkan'];
+            }
+        } catch (\Throwable $e) {
+            $checks['redis'] = ['status' => 'error', 'message' => 'Redis/worker tidak tersedia'];
+        }
+
+        try {
             $sidecarOnline = $this->wa->isSidecarOnline();
             $checks['whatsapp_sidecar'] = [
                 'status' => $sidecarOnline ? 'ok' : 'warning',
                 'message' => $sidecarOnline ? 'Online' : 'Offline or unreachable',
                 'url' => config('services.wa_sidecar.url'),
-                'response_time' => $this->measureResponseTime(fn() => $this->wa->isSidecarOnline()),
+                'response_time' => $this->measureResponseTime(fn () => $this->wa->isSidecarOnline()),
             ];
-            
-            if (!$sidecarOnline) {
+
+            if (! $sidecarOnline) {
                 $overallStatus = 'degraded';
             }
         } catch (\Throwable $e) {
@@ -92,7 +113,7 @@ class HealthController extends Controller
             $diskSpace = disk_free_space($storagePath);
             $diskTotal = disk_total_space($storagePath);
             $diskUsedPercent = round((($diskTotal - $diskSpace) / $diskTotal) * 100, 2);
-            
+
             $checks['storage'] = [
                 'status' => $diskUsedPercent < 90 ? 'ok' : 'warning',
                 'message' => "Disk usage: {$diskUsedPercent}%",
@@ -100,7 +121,7 @@ class HealthController extends Controller
                 'total_space' => $this->formatBytes($diskTotal),
                 'used_percent' => $diskUsedPercent,
             ];
-            
+
             if ($diskUsedPercent >= 95) {
                 $overallStatus = 'degraded';
             }
@@ -112,29 +133,80 @@ class HealthController extends Controller
             ];
         }
 
-        // Check 5: Queue System
-        $checks['queue'] = [
-            'status' => 'info',
-            'driver' => config('queue.default'),
-            'message' => config('queue.default') === 'sync' 
-                ? 'Running synchronously (not recommended for production)' 
-                : 'Queue worker required',
-        ];
+        // Check 5: AI Provider (B7)
+        try {
+            $aiStatus = app(AIProviderManager::class)->getProviderStatus();
+            $enabled = collect($aiStatus)->filter(fn ($p, $name) => ($p['enabled'] ?? false)
+                && ($name === 'ollama' || ($p['viable_keys'] ?? 0) > 0));
+            $checks['ai_provider'] = [
+                'status' => $enabled->isNotEmpty() ? 'ok' : 'warning',
+                'message' => $enabled->isNotEmpty()
+                    ? 'Provider aktif: '.$enabled->keys()->implode(', ')
+                    : 'Tidak ada provider AI aktif — bot akan memakai fallback lokal',
+                'enabled_count' => $enabled->count(),
+            ];
+
+            if ($enabled->isEmpty()) {
+                $overallStatus = 'degraded';
+            }
+        } catch (\Throwable $e) {
+            $checks['ai_provider'] = [
+                'status' => 'warning',
+                'message' => 'Status provider AI tidak dapat diperiksa',
+                'error' => $e->getMessage(),
+            ];
+        }
+
+        // Check 6: Queue System
+        // Cek backlog antrean jobs (tabel jobs mungkin belum ada sebelum migrasi)
+        try {
+            $pendingJobs = Queue::size();
+            $failedJobs = DB::table('failed_jobs')->where('failed_at', '>=', now()->subHour())->count();
+            $checks['queue'] = [
+                'status' => $failedJobs > 10 ? 'warning' : 'ok',
+                'driver' => config('queue.default'),
+                'pending' => $pendingJobs,
+                'failed_last_hour' => $failedJobs,
+                'message' => config('queue.default') === 'sync'
+                    ? 'Berjalan sinkron (tidak disarankan untuk produksi)'
+                    : 'Worker antrean diperlukan',
+            ];
+            if ($failedJobs > 10) {
+                $overallStatus = 'degraded';
+            }
+        } catch (\Throwable $e) {
+            $checks['queue'] = [
+                'status' => 'error',
+                'driver' => config('queue.default'),
+                'message' => 'Tabel antrean belum tersedia',
+            ];
+        }
 
         // Response Time
         $totalResponseTime = round((microtime(true) - $startTime) * 1000, 2);
+
+        // Severity tidak boleh turun dari unhealthy menjadi degraded di cek berikutnya.
+        if (collect($checks)->contains(fn ($c) => ($c['status'] ?? '') === 'error')) {
+            $overallStatus = 'unhealthy';
+        } elseif (collect($checks)->contains(fn ($c) => ($c['status'] ?? '') === 'warning')) {
+            $overallStatus = 'degraded';
+        }
+        $details = request()->user()?->role === 'admin_provinsi';
+        if (! $details) {
+            $checks = collect($checks)->map(fn ($c) => ['status' => $c['status']])->all();
+        }
 
         return response()->json([
             'status' => $overallStatus,
             'timestamp' => now()->toIso8601String(),
             'response_time_ms' => $totalResponseTime,
-            'system' => [
+            'system' => $details ? [
                 'php_version' => PHP_VERSION,
                 'laravel_version' => app()::VERSION,
                 'environment' => app()->environment(),
-            ],
+            ] : null,
             'checks' => $checks,
-        ]);
+        ], $overallStatus === 'healthy' ? 200 : 503);
     }
 
     /**
@@ -198,6 +270,7 @@ class HealthController extends Controller
         } catch (\Throwable $e) {
             // Ignore errors, just measure time
         }
+
         return round((microtime(true) - $start) * 1000, 2);
     }
 
@@ -211,7 +284,7 @@ class HealthController extends Controller
         $pow = floor(($bytes ? log($bytes) : 0) / log(1024));
         $pow = min($pow, count($units) - 1);
         $bytes /= (1 << (10 * $pow));
-        
-        return round($bytes, 2) . ' ' . $units[$pow];
+
+        return round($bytes, 2).' '.$units[$pow];
     }
 }

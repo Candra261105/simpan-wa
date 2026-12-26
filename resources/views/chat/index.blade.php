@@ -39,14 +39,36 @@
                         </select>
                     </div>
                 </div>
-                {{-- Baris 2: Sentimen --}}
-                <select x-model="sentiment" @change="load(1)"
-                        class="input text-xs py-1.5 px-2 w-full" style="border-radius:8px">
-                    <option value="all">Semua Sentimen</option>
-                    <option value="positif">😊 Positif</option>
-                    <option value="netral">😐 Netral</option>
-                    <option value="negatif">😤 Negatif</option>
-                </select>
+                {{-- Baris 2: Sentimen & Prioritas --}}
+                <div class="grid grid-cols-2 gap-1.5 sm:gap-2">
+                    <select x-model="sentiment" @change="load(1)"
+                            class="input text-xs py-1.5 px-2 w-full" style="border-radius:8px">
+                        <option value="all">Semua Sentimen</option>
+                        <option value="positif">😊 Positif</option>
+                        <option value="netral">😐 Netral</option>
+                        <option value="negatif">😤 Negatif</option>
+                    </select>
+                    <select x-model="priority" @change="load(1)"
+                            class="input text-xs py-1.5 px-2 w-full" style="border-radius:8px">
+                        <option value="all">Semua Prioritas</option>
+                        <option value="urgent">🔴 Mendesak</option>
+                        <option value="high">🟠 Tinggi</option>
+                        <option value="normal">🔵 Normal</option>
+                        <option value="low">⚪ Rendah</option>
+                    </select>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5 sm:gap-2">
+                    <button @click="needsHuman = !needsHuman; load(1)"
+                            :class="needsHuman ? 'bg-danger text-white border-danger' : 'bg-white text-ink-subtle border-border'"
+                            class="text-[10px] font-bold py-1.5 px-2 rounded-lg border transition-colors">
+                        🚨 Perlu Petugas
+                    </button>
+                    <button @click="mine = !mine; load(1)"
+                            :class="mine ? 'bg-bps text-white border-bps' : 'bg-white text-ink-subtle border-border'"
+                            class="text-[10px] font-bold py-1.5 px-2 rounded-lg border transition-colors">
+                        👤 Tugas Saya
+                    </button>
+                </div>
                 {{-- Baris 3: Search --}}
                 <div class="relative">
                     <input type="text" x-model.debounce.400ms="search"
@@ -96,13 +118,21 @@
                         
                         <p class="text-[11px] text-ink-muted truncate mb-2" x-text="item.preview"></p>
                         
-                        <div class="flex items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-1.5">
                             <span class="px-1.5 py-0.5 rounded bg-bps-soft text-bps text-[8px] font-bold uppercase tracking-wider" x-text="item.message_count + ' Pesan'"></span>
                             <template x-if="item.sentiment === 'positif'">
                                 <span class="px-1.5 py-0.5 rounded bg-success/10 text-success text-[8px] font-bold uppercase tracking-wider">Positif</span>
                             </template>
                             <template x-if="item.sentiment === 'negatif'">
                                 <span class="px-1.5 py-0.5 rounded bg-danger/10 text-danger text-[8px] font-bold uppercase tracking-wider">Negatif</span>
+                            </template>
+                            <template x-if="item.needs_human">
+                                <span class="px-1.5 py-0.5 rounded bg-danger text-white text-[8px] font-bold uppercase tracking-wider">Perlu Petugas</span>
+                            </template>
+                            <template x-if="item.priority && item.priority !== 'normal'">
+                                <span class="px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider"
+                                      :class="item.priority === 'urgent' ? 'bg-danger/20 text-danger' : (item.priority === 'high' ? 'bg-warning/20 text-warning' : 'bg-slate-100 text-slate-500')"
+                                      x-text="priorityLabel(item.priority)"></span>
                             </template>
                         </div>
                     </div>
@@ -139,24 +169,54 @@
                 <div class="flex flex-col h-full overflow-hidden">
                     
                     {{-- Header --}}
-                    <div class="px-5 py-4 bg-white border-b border-hairline flex items-center justify-between">
-                        <div class="flex items-center gap-3">
+                    <div class="px-5 py-4 bg-white border-b border-hairline flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
                             <div class="w-10 h-10 rounded-xl text-white flex items-center justify-center font-bold text-sm flex-shrink-0"
                                  style="background:linear-gradient(135deg,var(--brand),var(--brand-light))"
                                  x-text="(activeInfo.contact_name || activeInfo.contact_number || '?').charAt(0).toUpperCase()">
                             </div>
-                            <div>
-                                <h3 class="text-sm font-bold text-ink" x-text="activeInfo.contact_name || activeInfo.contact_number"></h3>
+                            <div class="min-w-0">
+                                <h3 class="text-sm font-bold text-ink truncate" x-text="activeInfo.contact_name || activeInfo.contact_number"></h3>
                                 <p class="text-[10px] font-medium text-ink-subtle" x-text="activeInfo.contact_number"></p>
+                                <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                    <template x-if="activeInfo.needs_human">
+                                        <span class="px-1.5 py-0.5 rounded bg-danger text-white text-[8px] font-bold uppercase tracking-wider">Perlu Petugas</span>
+                                    </template>
+                                    <template x-if="activeInfo.priority && activeInfo.priority !== 'normal'">
+                                        <span class="px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider"
+                                              :class="activeInfo.priority === 'urgent' ? 'bg-danger/20 text-danger' : (activeInfo.priority === 'high' ? 'bg-warning/20 text-warning' : 'bg-slate-100 text-slate-500')"
+                                              x-text="'Prioritas ' + priorityLabel(activeInfo.priority)"></span>
+                                    </template>
+                                    <template x-if="activeInfo.assigned_to">
+                                        <span class="px-1.5 py-0.5 rounded bg-bps-soft text-bps text-[8px] font-bold uppercase tracking-wider"
+                                              x-text="activeInfo.assigned_to === currentUserId ? 'Ditugaskan ke Anda' : 'Sudah ditugaskan'"></span>
+                                    </template>
+                                </div>
                             </div>
                         </div>
 
-                        <div class="flex items-center gap-2">
+                        <div class="flex flex-wrap items-center justify-end gap-2">
+                            <button @click="assignToMe()" :disabled="actioning"
+                                    class="btn btn-white btn-sm text-[11px]"
+                                    x-text="activeInfo.assigned_to === currentUserId ? 'Sudah Ditugaskan' : 'Assign ke Saya'"></button>
+                            <select :value="activeInfo.priority || 'normal'"
+                                    @change="setPriority($event.target.value)"
+                                    class="input text-[11px] py-1.5 px-2" style="border-radius:8px" title="Prioritas">
+                                <option value="low">Prioritas Rendah</option>
+                                <option value="normal">Prioritas Normal</option>
+                                <option value="high">Prioritas Tinggi</option>
+                                <option value="urgent">Prioritas Mendesak</option>
+                            </select>
+                            <button @click="toggleEscalation()" :disabled="actioning"
+                                    class="btn btn-sm text-[11px]"
+                                    :class="activeInfo.needs_human ? 'btn-success' : 'btn-danger'"
+                                    x-text="activeInfo.needs_human ? 'Selesaikan Eskalasi' : 'Eskalasi'"></button>
                             <a :href="exportTextUrl" target="_blank"
                                class="btn btn-white btn-sm text-[11px]">Ekspor</a>
 
-                            <a :href="exportPdfUrl" target="_blank"
-                               class="btn btn-primary btn-sm text-[11px]">Unduh PDF</a>
+                            <button @click="queuePdf()" :disabled="exporting"
+                                    class="btn btn-primary btn-sm text-[11px]"
+                                    x-text="exporting ? 'Menyiapkan PDF…' : 'Unduh PDF'"></button>
                         </div>
                     </div>
 
@@ -325,6 +385,68 @@
                         </div>
                     </div>
 
+                    {{-- Ringkasan & Catatan Internal (F6/G) --}}
+                    <div class="border-t border-hairline bg-white">
+                        <div class="flex">
+                            <button @click="toggleSummary()"
+                                    class="flex-1 px-4 py-2 text-[10px] font-bold text-slate-500 uppercase tracking-wider hover:bg-slate-50 transition-colors"
+                                    x-text="showSummary ? 'Tutup Ringkasan' : 'Ringkasan Percakapan'"></button>
+                            <button @click="toggleNotes()"
+                                    class="flex-1 px-4 py-2 text-[10px] font-bold text-slate-500 uppercase tracking-wider hover:bg-slate-50 transition-colors border-l border-hairline"
+                                    x-text="(showNotes ? 'Tutup Catatan' : 'Catatan Internal') + ' (' + notes.length + ')'"></button>
+                        </div>
+
+                        <div x-show="showSummary" x-collapse class="px-4 pb-3">
+                            <template x-if="summaryLoading">
+                                <p class="text-[10px] text-slate-400">Memuat ringkasan...</p>
+                            </template>
+                            <template x-if="!summaryLoading && !summary">
+                                <p class="text-[10px] text-slate-400">Belum ada ringkasan otomatis untuk percakapan ini.</p>
+                            </template>
+                            <template x-if="!summaryLoading && summary">
+                                <div class="rounded-xl border border-hairline bg-canvas/40 p-3 space-y-1.5">
+                                    <p class="text-xs text-ink leading-relaxed whitespace-pre-wrap" x-text="summary.summary"></p>
+                                    <div class="flex flex-wrap gap-3 text-[9px] text-ink-subtle">
+                                        <span x-text="'Jumlah pesan: ' + (summary.message_count ?? 0)"></span>
+                                        <template x-if="summary.sentiment">
+                                            <span x-text="'Sentimen: ' + summary.sentiment"></span>
+                                        </template>
+                                        <template x-if="summary.generated_at">
+                                            <span x-text="'Diperbarui: ' + new Date(summary.generated_at).toLocaleString('id-ID')"></span>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <div x-show="showNotes" x-collapse class="px-4 pb-3 space-y-2">
+                            <div class="flex gap-2">
+                                <input type="text" x-model="noteText" @keydown.enter.prevent="addNote()"
+                                       placeholder="Tulis catatan internal (tidak dikirim ke pelanggan)..."
+                                       class="input flex-1 text-xs py-1.5">
+                                <button @click="addNote()" :disabled="!noteText.trim() || savingNote"
+                                        class="btn btn-primary btn-sm text-[11px]">Simpan</button>
+                            </div>
+                            <div class="max-h-40 overflow-y-auto space-y-1.5 custom-scrollbar">
+                                <template x-if="notes.length === 0">
+                                    <p class="text-[10px] text-slate-400">Belum ada catatan internal.</p>
+                                </template>
+                                <template x-for="note in notes" :key="note.id">
+                                    <div class="rounded-lg border border-hairline bg-canvas/40 p-2">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="text-[10px] font-bold text-ink" x-text="(note.user && note.user.nama) || 'Petugas'"></span>
+                                            <div class="flex items-center gap-2">
+                                                <span class="text-[9px] text-ink-subtle" x-text="note.created_at ? new Date(note.created_at).toLocaleString('id-ID') : ''"></span>
+                                                <button @click="deleteNote(note)" class="text-[10px] text-danger hover:underline">Hapus</button>
+                                            </div>
+                                        </div>
+                                        <p class="text-xs text-ink-muted mt-1 whitespace-pre-wrap" x-text="note.body"></p>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+
                     {{-- Template Panel --}}
                     <div class="border-t border-hairline">
                         <button @click="showTemplatePanel = !showTemplatePanel; if(showTemplatePanel && !templates.length) loadTemplates()"
@@ -348,9 +470,17 @@
                                             class="w-full text-left px-3 py-2 rounded-lg text-xs hover:bg-bps-soft transition-colors border border-transparent hover:border-bps/20">
                                         <div class="font-medium text-slate-700" x-text="tpl.title"></div>
                                         <div class="text-[10px] text-slate-400 truncate mt-0.5" x-text="tpl.content"></div>
-                                        <template x-if="tpl.category">
-                                            <span class="inline-block mt-1 px-1.5 py-0.5 rounded text-[8px] font-bold bg-blue-100 text-blue-600" x-text="tpl.category"></span>
-                                        </template>
+                                        <div class="flex flex-wrap items-center gap-1 mt-1">
+                                            <template x-if="tpl.category">
+                                                <span class="inline-block px-1.5 py-0.5 rounded text-[8px] font-bold bg-blue-100 text-blue-600" x-text="tpl.category"></span>
+                                            </template>
+                                            <template x-if="tpl.type === 'buttons'">
+                                                <span class="inline-block px-1.5 py-0.5 rounded text-[8px] font-bold bg-amber-100 text-amber-700">Pilihan Bernomor</span>
+                                            </template>
+                                            <template x-if="tpl.source === 'faq_cluster'">
+                                                <span class="inline-block px-1.5 py-0.5 rounded text-[8px] font-bold bg-emerald-100 text-emerald-700">FAQ</span>
+                                            </template>
+                                        </div>
                                     </button>
                                 </template>
                                 <template x-if="!loadingTpl && templates.length === 0">
@@ -366,6 +496,7 @@
                             <textarea x-model="replyText" 
                                       rows="1" 
                                       @input="autoResize($event)"
+                                      @input.debounce.500ms="claimConversation()"
                                       class="input w-full text-xs py-2.5 px-4 resize-none min-h-[40px] max-h-32 custom-scrollbar" 
                                       style="border-radius:12px"
                                       placeholder="Tulis balasan manual..."></textarea>
@@ -402,7 +533,11 @@ function chatDoc() {
         year: '{{ date("Y") }}',
         month: '',
         sentiment: 'all',
+        priority: 'all',
+        needsHuman: false,
+        mine: false,
         search: '',
+        currentUserId: @json(auth()->id()),
         meta: { current_page: 1, last_page: 1, total: 0 },
         initialContact: new URLSearchParams(window.location.search).get('contact'),
 
@@ -411,6 +546,7 @@ function chatDoc() {
         activeInfo: {},
         thread: [],
         threadLoading: false,
+        lastKnownInboundId: null,
 
         // Reply & AI Suggestion
         replyText: '',
@@ -418,6 +554,20 @@ function chatDoc() {
         aiSuggestion: null,
         suggestedMsgId: null,
         fromTemplate: false,
+        selectedTemplateId: null,
+        templateVars: {},
+        actioning: false,
+        lastClaimAt: 0,
+        exporting: false,
+
+        // Catatan internal & ringkasan
+        notes: [],
+        noteText: '',
+        savingNote: false,
+        showNotes: false,
+        showSummary: false,
+        summary: null,
+        summaryLoading: false,
 
         // Templates
         showTemplatePanel: false,
@@ -487,8 +637,33 @@ function chatDoc() {
         },
 
         async useTemplate(tpl) {
-            this.replyText = tpl.content;
+            const vars = {};
+            const needed = tpl.variables || [];
+            for (const name of needed) {
+                const value = window.prompt('Isi variabel ' + name + ':', '');
+                if (value === null) return;
+                vars[name] = value;
+            }
+
+            let rendered = tpl.content;
+            try {
+                const r = await apiFetch(`/api/templates/${tpl.id}/render`, {
+                    method: 'POST',
+                    body: JSON.stringify({ variables: vars })
+                });
+                const d = await r.json();
+                if (d.success && d.data) {
+                    rendered = d.data.rendered_wa || d.data.rendered || rendered;
+                }
+            } catch (e) {
+                // fallback: isi mentah template
+            }
+
+            this.replyText = rendered;
             this.fromTemplate = true;
+            this.selectedTemplateId = tpl.id;
+            this.templateVars = vars;
+            this.suggestedMsgId = null;
             this.showTemplatePanel = false;
             this.$nextTick(() => {
                 const textarea = document.querySelector('textarea[x-model="replyText"]');
@@ -497,8 +672,179 @@ function chatDoc() {
             toast('Template "' + tpl.title + '" siap diedit', 'success');
         },
 
+        // ── Alur kerja inbox (G/F4/F5/F6) ─────────────────────────────
+        priorityLabel(p) {
+            return { urgent: 'Mendesak', high: 'Tinggi', normal: 'Normal', low: 'Rendah' }[p] || p;
+        },
+
+        async workflowAction(path, method, body) {
+            if (!this.activeInfo.id || this.actioning) return null;
+            this.actioning = true;
+            try {
+                const r = await apiFetch(path, { method, body: body ? JSON.stringify(body) : undefined });
+                const d = await r.json();
+                if (!r.ok || d.error) {
+                    toast(d.error || 'Aksi gagal', 'error');
+                    return null;
+                }
+                return d;
+            } catch (e) {
+                toast('Koneksi bermasalah', 'error');
+                return null;
+            } finally {
+                this.actioning = false;
+            }
+        },
+
+        async assignToMe() {
+            const d = await this.workflowAction(`/api/chats/${this.activeInfo.id}/assign`, 'POST', { user_id: 'me' });
+            if (d && d.success) {
+                this.activeInfo = { ...this.activeInfo, assigned_to: d.assigned_to };
+                this.patchConversation({ assigned_to: d.assigned_to });
+                toast('Percakapan ditugaskan ke Anda', 'success');
+            }
+        },
+
+        async setPriority(priority) {
+            const d = await this.workflowAction(`/api/chats/${this.activeInfo.id}/priority`, 'PUT', { priority });
+            if (d && d.success) {
+                this.activeInfo = { ...this.activeInfo, priority: d.priority };
+                this.patchConversation({ priority: d.priority });
+                toast('Prioritas diperbarui: ' + this.priorityLabel(d.priority), 'success');
+            }
+        },
+
+        async toggleEscalation() {
+            const next = !this.activeInfo.needs_human;
+            if (next && !confirm('Eskalasi percakapan ini ke petugas manusia?')) return;
+            const d = await this.workflowAction(`/api/chats/${this.activeInfo.id}/escalate`, 'POST', {
+                needs_human: next,
+                priority: next ? 'high' : 'normal',
+                assign_to_me: next,
+            });
+            if (d && d.success) {
+                this.activeInfo = {
+                    ...this.activeInfo,
+                    needs_human: d.needs_human,
+                    priority: d.priority,
+                    assigned_to: next ? this.currentUserId : this.activeInfo.assigned_to,
+                };
+                this.patchConversation({ needs_human: d.needs_human, priority: d.priority });
+                toast(d.message || 'Status eskalasi diperbarui', 'success');
+            }
+        },
+
+        patchConversation(patch) {
+            const idx = this.conversations.findIndex(c => c.contact_number === this.activeContact);
+            if (idx >= 0) {
+                this.conversations[idx] = { ...this.conversations[idx], ...patch };
+            }
+        },
+
+        async toggleNotes() {
+            this.showNotes = !this.showNotes;
+            if (this.showNotes) await this.loadNotes();
+        },
+
+        async loadNotes() {
+            if (!this.activeInfo.id) return;
+            try {
+                const r = await apiFetch(`/api/chats/${this.activeInfo.id}/notes`);
+                const d = await r.json();
+                if (d.success) this.notes = d.data || [];
+            } catch (e) {}
+        },
+
+        async addNote() {
+            const body = this.noteText.trim();
+            if (!body || !this.activeInfo.id) return;
+            this.savingNote = true;
+            try {
+                const r = await apiFetch(`/api/chats/${this.activeInfo.id}/notes`, {
+                    method: 'POST',
+                    body: JSON.stringify({ body })
+                });
+                const d = await r.json();
+                if (d.success) {
+                    this.notes.unshift(d.data);
+                    this.noteText = '';
+                    toast('Catatan internal disimpan', 'success');
+                } else {
+                    toast(d.error || 'Gagal menyimpan catatan', 'error');
+                }
+            } catch (e) {
+                toast('Koneksi bermasalah', 'error');
+            } finally {
+                this.savingNote = false;
+            }
+        },
+
+        async deleteNote(note) {
+            if (!confirm('Hapus catatan internal ini?')) return;
+            try {
+                const r = await apiFetch(`/api/chats/notes/${note.id}`, { method: 'DELETE' });
+                const d = await r.json();
+                if (d.success) {
+                    this.notes = this.notes.filter(n => n.id !== note.id);
+                    toast('Catatan dihapus', 'success');
+                } else {
+                    toast(d.error || 'Gagal menghapus catatan', 'error');
+                }
+            } catch (e) {}
+        },
+
+        async toggleSummary() {
+            this.showSummary = !this.showSummary;
+            if (this.showSummary) await this.loadSummary();
+        },
+
+        async loadSummary() {
+            if (!this.activeInfo.id) return;
+            this.summaryLoading = true;
+            try {
+                const r = await apiFetch(`/api/chats/${this.activeInfo.id}/summary`);
+                const d = await r.json();
+                this.summary = d.success ? d.data : null;
+            } catch (e) {
+                this.summary = null;
+            } finally {
+                this.summaryLoading = false;
+            }
+        },
+
+        // Collision detection: deteksi pesan masuk baru sebelum mengirim balasan
+        async hasNewInbound() {
+            if (!this.activeContact || !this.lastKnownInboundId) return false;
+            try {
+                const p = new URLSearchParams({ year: this.year });
+                if (this.month) p.set('month', this.month);
+                const enc = encodeURIComponent(this.activeContact);
+                const r = await apiFetch(`/api/chats/documentation/thread/${enc}?${p}`);
+                const d = await r.json();
+                const messages = d.messages || [];
+                const latestInbound = [...messages].reverse().find(m => m.direction === 'inbound');
+                if (latestInbound && latestInbound.id !== this.lastKnownInboundId) {
+                    this.thread = messages;
+                    this.lastKnownInboundId = latestInbound.id;
+                    this.suggestedMsgId = null;
+                    return true;
+                }
+            } catch (e) {}
+            return false;
+        },
+
         async sendManualReply() {
-            if (!this.activeContact || !this.replyText.trim()) return;
+            if (this.sending || !this.activeContact || !this.replyText.trim()) return;
+            this.sending = true;
+            if (!await this.claimConversation(true)) { this.sending = false; return; }
+
+            // Collision detection — cegah balasan ganda saat petugas lain/ pelanggan baru saja mengirim
+            if (await this.hasNewInbound()) {
+                if (!confirm('Ada pesan baru dari pelanggan sejak terakhir dibuka. Tetap kirim balasan ini?')) {
+                    this.sending = false;
+                    return;
+                }
+            }
             
             // Find the last inbound message id if suggestedMsgId is null
             let chatId = this.suggestedMsgId;
@@ -509,18 +855,24 @@ function chatDoc() {
 
             if (!chatId) {
                 toast('Pilih pesan yang ingin dibalas', 'warning');
+                this.sending = false;
                 return;
             }
 
             this.sending = true;
             try {
+                const payload = {
+                    chat_id: chatId,
+                    message: this.replyText.trim(),
+                    from_template: this.fromTemplate
+                };
+                if (this.selectedTemplateId) {
+                    payload.template_id = this.selectedTemplateId;
+                    payload.variables = this.templateVars || {};
+                }
                 const r = await apiFetch('/api/chats/reply', {
                     method: 'POST',
-                    body: JSON.stringify({
-                        chat_id: chatId,
-                        message: this.replyText.trim(),
-                        from_template: this.fromTemplate
-                    })
+                    body: JSON.stringify(payload)
                 });
                 const d = await r.json();
                 if (d.success) {
@@ -529,6 +881,10 @@ function chatDoc() {
                     this.aiSuggestion = null;
                     this.suggestedMsgId = null;
                     this.fromTemplate = false;
+                    this.selectedTemplateId = null;
+                    this.templateVars = {};
+                    this.lastKnownInboundId = chatId;
+                    this.patchConversation({ needs_human: false, assigned_to: this.currentUserId });
                     
                     // Update thread
                     if (d.chat) {
@@ -554,12 +910,54 @@ function chatDoc() {
             el.style.height = (el.scrollHeight) + 'px';
         },
 
+        async claimConversation(force = false) {
+            if (!this.activeInfo.id) return true;
+            if (!force && Date.now() - this.lastClaimAt < 25000) return true;
+            const r = await apiFetch(`/api/chats/${this.activeInfo.id}/claim`, { method: 'POST' });
+            if (r.status === 409) {
+                toast('Petugas lain sedang menyusun balasan untuk kontak ini.', 'warning');
+                return false;
+            }
+            if (!r.ok) return false;
+            this.lastClaimAt = Date.now();
+            return true;
+        },
+
+        async queuePdf() {
+            if (this.exporting || !this.activeInfo.id) return;
+            this.exporting = true;
+            try {
+                const r = await apiFetch(`/api/chats/${this.activeInfo.id}/exports`, { method: 'POST' });
+                if (!r.ok) throw new Error('Permintaan ekspor ditolak');
+                const { id } = await r.json();
+                toast('PDF masuk antrean. Anda dapat tetap membaca percakapan.', 'info');
+                for (let n = 0; n < 60; n++) {
+                    await new Promise(resolve => setTimeout(resolve, 2000));
+                    const status = await apiFetch(`/api/chat-exports/${id}`);
+                    const data = await status.json();
+                    if (data.status === 'failed') throw new Error(data.message);
+                    if (data.status === 'ready') {
+                        window.location.assign(`/api/chat-exports/${id}/download`);
+                        return;
+                    }
+                }
+                toast('PDF belum selesai. Coba lagi beberapa saat atau hubungi administrator.', 'warning');
+            } catch (e) {
+                toast(e.message || 'Ekspor PDF gagal', 'error');
+            } finally {
+                this.exporting = false;
+            }
+        },
+
         // ── Daftar Kontak ─────────────────────────────────────────────
         async load(page = 1) {
             this.loading = true;
             try {
                 const p = new URLSearchParams({ page, year: this.year, search: this.search, sentiment: this.sentiment });
                 if (this.month) p.set('month', this.month);
+                if (this.priority && this.priority !== 'all') p.set('priority', this.priority);
+                if (this.needsHuman) p.set('needs_human', '1');
+                if (this.mine) p.set('mine', '1');
                 const r  = await apiFetch(`/api/chats/documentation/list?${p}`);
                 const d  = await r.json();
                 this.conversations = d.data || [];
@@ -583,6 +981,19 @@ function chatDoc() {
             this.activeInfo      = item;
             this.thread          = [];
             this.threadLoading   = true;
+            this.notes           = [];
+            this.noteText        = '';
+            this.summary         = null;
+            this.showNotes       = false;
+            this.showSummary     = false;
+            this.selectedTemplateId = null;
+            this.templateVars    = {};
+            this.fromTemplate    = false;
+            this.lastKnownInboundId = null;
+            this.lastClaimAt = 0;
+            this.replyText = '';
+            this.aiSuggestion = null;
+            this.suggestedMsgId = null;
 
             try {
                 const p   = new URLSearchParams({ year: this.year });
@@ -592,6 +1003,9 @@ function chatDoc() {
                 const d   = await r.json();
                 this.thread        = d.messages || [];
                 this.activeInfo    = { ...item, ...{ contact_name: d.contact_name || item.contact_name } };
+                const latestInbound = [...this.thread].reverse().find(m => m.direction === 'inbound');
+                this.lastKnownInboundId = latestInbound ? latestInbound.id : null;
+                this.loadNotes();
             } catch (e) {
                 toast('Gagal memuat thread percakapan', 'error');
             } finally {

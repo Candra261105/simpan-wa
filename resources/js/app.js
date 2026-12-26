@@ -21,11 +21,12 @@ window.toast = function (message, type = 'info', duration = 3500) {
 
     const el = document.createElement('div');
     el.className = `toast toast-${type}`;
-    el.innerHTML = `${icons[type] || icons.info}<span class="flex-1">${message}</span>
+    el.innerHTML = `${icons[type] || icons.info}<span class="flex-1 toast-message"></span>
         <button onclick="this.parentElement.remove()" class="opacity-60 hover:opacity-100 ml-2">
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
         </button>`;
 
+    el.querySelector('.toast-message').textContent = String(message);
     container.appendChild(el);
     setTimeout(() => el.remove(), duration);
 };
@@ -289,5 +290,15 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('page-content')?.classList.add('page-enter');
 });
 
+const themeStore = {
+    dark: localStorage.getItem('simpan-theme') === 'dark',
+    toggle() {
+        this.dark = !this.dark;
+        localStorage.setItem('simpan-theme', this.dark ? 'dark' : 'light');
+        document.documentElement.classList.toggle('dark', this.dark);
+    },
+};
+Alpine.store('theme', themeStore);
+document.documentElement.classList.toggle('dark', themeStore.dark);
 window.Alpine = Alpine;
 Alpine.start();

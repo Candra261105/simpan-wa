@@ -26,7 +26,7 @@ function isDuplicate(sessionKey, contactNumber, messageId, messageBody) {
     // Window lebih pendek untuk content-based check (30 detik)
     if (messageBody) {
         const contentEntry = recentMessages.get(keyByContent);
-        if (contentEntry && (Date.now() - contentEntry.timestamp) < 30000) {
+        if (contentEntry && (Date.now() - contentEntry.timestamp) < 10000) {
             return true; // Duplicate by content!
         }
     }
@@ -64,7 +64,7 @@ function cleanupExpired() {
 }
 
 // Auto cleanup setiap 2 menit
-setInterval(cleanupExpired, 2 * 60 * 1000);
+setInterval(cleanupExpired, 2 * 60 * 1000).unref();
 
 module.exports = {
     isDuplicate,

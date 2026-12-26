@@ -3,20 +3,21 @@
 namespace App\Services\AI;
 
 use App\Models\Chat;
-use App\Models\KnowledgeItem;
 use App\Models\MessageTag;
+use App\Models\RepeatedQuestionStat;
 use App\Models\User;
 use App\Services\AiDatabaseService;
 use App\Services\KnowledgeBaseService;
 use App\Services\MessageEnrichmentService;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Carbon;
 
 class AIAgentService
 {
     private array $conversationContext = [];
+
     private array $availableTools = [];
 
     private const ALL_INTENTS = [
@@ -241,13 +242,13 @@ class AIAgentService
 
         $intentList = implode(', ', self::ALL_INTENTS);
         $prompt = "Anda adalah asisten AI untuk {$userRole} {$wilayah}.\n"
-            . "Analisis INTENT dari pesan user berikut.\n\n"
-            . "Intent yang tersedia: {$intentList}\n\n"
-            . "Pilih SATU intent yang PALING sesuai.\n"
-            . "Jika pesan tidak masuk akal atau di luar konteks, pilih 'info_umum'.\n"
-            . "Jika pesan meminta sesuatu yang tidak mungkin/tidak wajar, pilih 'permintaan_tak_wajar'.\n"
-            . "Jawab HANYA dengan nama intent, tanpa format lain.\n\n"
-            . "Pesan: \"{$message}\"\n\nIntent:";
+            ."Analisis INTENT dari pesan user berikut.\n\n"
+            ."Intent yang tersedia: {$intentList}\n\n"
+            ."Pilih SATU intent yang PALING sesuai.\n"
+            ."Jika pesan tidak masuk akal atau di luar konteks, pilih 'info_umum'.\n"
+            ."Jika pesan meminta sesuatu yang tidak mungkin/tidak wajar, pilih 'permintaan_tak_wajar'.\n"
+            ."Jawab HANYA dengan nama intent, tanpa format lain.\n\n"
+            ."Pesan: \"{$message}\"\n\nIntent:";
 
         try {
             $result = $this->ai->generate($prompt, ['max_tokens' => 20]);
@@ -373,6 +374,7 @@ class AIAgentService
                 return true;
             }
         }
+
         return false;
     }
 
@@ -419,7 +421,7 @@ class AIAgentService
         if (isset($context['wilayah']) && $context['wilayah']) {
             $regionKeyword = mb_strtolower($context['wilayah']);
             foreach (['bangka', 'belitung', 'pangkalpinang', 'sungailiat', 'provinsi', 'babel'] as $kw) {
-                if (str_contains($regionKeyword, $kw) && !in_array('get_region_stats', $tools)) {
+                if (str_contains($regionKeyword, $kw) && ! in_array('get_region_stats', $tools)) {
                     $tools[] = 'get_region_stats';
                     break;
                 }
@@ -438,7 +440,7 @@ class AIAgentService
 
     private function executeTool(string $toolName, array $params): array
     {
-        return match($toolName) {
+        return match ($toolName) {
             'query_knowledge' => $this->toolQueryKnowledge($params),
             'get_chat_history' => $this->toolGetChatHistory($params),
             'get_region_stats' => $this->toolGetRegionStats($params),
@@ -466,12 +468,12 @@ class AIAgentService
 
         // Cari di knowledge_items (Q&A pairs dari percakapan nyata)
         $results = DB::table('knowledge_items')
-            ->where(function($q) use ($msg) {
+            ->where(function ($q) use ($msg) {
                 $words = array_filter(explode(' ', $msg));
                 foreach ($words as $word) {
                     if (strlen($word) > 2) {
-                        $q->where('question', 'like', '%' . $word . '%')
-                          ->orWhere('answer', 'like', '%' . $word . '%');
+                        $q->where('question', 'like', '%'.$word.'%')
+                            ->orWhere('answer', 'like', '%'.$word.'%');
                     }
                 }
             })
@@ -490,14 +492,14 @@ class AIAgentService
         $contactNumber = $params['contact_number'] ?? null;
         $limit = (int) ($params['limit'] ?? 5);
 
-        if (!$contactNumber) {
+        if (! $contactNumber) {
             $msg = $params['message'] ?? '';
             if (preg_match('/(62\d{10,13})/', $msg, $m)) {
                 $contactNumber = $m[1];
             }
         }
 
-        if (!$contactNumber) {
+        if (! $contactNumber) {
             return ['found' => false, 'results' => []];
         }
 
@@ -515,14 +517,14 @@ class AIAgentService
     private function toolGetRegionStats(array $params): array
     {
         $user = $params['user'] ?? null;
-        if (!$user) {
+        if (! $user) {
             return ['found' => false, 'error' => 'User context required'];
         }
 
         $region = $params['region'] ?? null;
         $msg = mb_strtolower($params['message'] ?? '');
 
-        if (!$region) {
+        if (! $region) {
             $region = $this->dbContext->extractRegionFromMessage($msg);
         }
 
@@ -544,16 +546,18 @@ class AIAgentService
             ->toArray();
 
         return [
-            'found' => !empty($regions),
+            'found' => ! empty($regions),
             'regions' => $regions,
-            'results' => [['content' => 'Wilayah tersedia: ' . implode(', ', $regions)]],
+            'results' => [['content' => 'Wilayah tersedia: '.implode(', ', $regions)]],
         ];
     }
 
     private function toolGetSentimentData(array $params): array
     {
         $user = $params['user'] ?? null;
-        if (!$user) return ['found' => false, 'error' => 'User context required'];
+        if (! $user) {
+            return ['found' => false, 'error' => 'User context required'];
+        }
 
         $msg = mb_strtolower($params['message'] ?? '');
         $filters = $this->dbContext->extractFilters($msg);
@@ -574,7 +578,9 @@ class AIAgentService
     private function toolGetContacts(array $params): array
     {
         $user = $params['user'] ?? null;
-        if (!$user) return ['found' => false, 'error' => 'User context required'];
+        if (! $user) {
+            return ['found' => false, 'error' => 'User context required'];
+        }
 
         $msg = mb_strtolower($params['message'] ?? '');
         $filters = $this->dbContext->extractFilters($msg);
@@ -591,7 +597,7 @@ class AIAgentService
     {
         $limit = (int) ($params['limit'] ?? 5);
 
-        $stats = \App\Models\RepeatedQuestionStat::query()
+        $stats = RepeatedQuestionStat::query()
             ->where('hit_count', '>=', 2)
             ->orderByDesc('hit_count')
             ->limit($limit)
@@ -606,7 +612,9 @@ class AIAgentService
     private function toolGetAudioStats(array $params): array
     {
         $user = $params['user'] ?? null;
-        if (!$user) return ['found' => false, 'error' => 'User context required'];
+        if (! $user) {
+            return ['found' => false, 'error' => 'User context required'];
+        }
 
         $msg = mb_strtolower($params['message'] ?? '');
         $filters = $this->dbContext->extractFilters($msg);
@@ -622,7 +630,9 @@ class AIAgentService
     private function toolGetResponseTime(array $params): array
     {
         $user = $params['user'] ?? null;
-        if (!$user) return ['found' => false, 'error' => 'User context required'];
+        if (! $user) {
+            return ['found' => false, 'error' => 'User context required'];
+        }
 
         $msg = mb_strtolower($params['message'] ?? '');
         $filters = $this->dbContext->extractFilters($msg);
@@ -638,7 +648,9 @@ class AIAgentService
     private function toolGetAutoReplyStats(array $params): array
     {
         $user = $params['user'] ?? null;
-        if (!$user) return ['found' => false, 'error' => 'User context required'];
+        if (! $user) {
+            return ['found' => false, 'error' => 'User context required'];
+        }
 
         $msg = mb_strtolower($params['message'] ?? '');
         $filters = $this->dbContext->extractFilters($msg);
@@ -654,7 +666,9 @@ class AIAgentService
     private function toolGetEscalationData(array $params): array
     {
         $user = $params['user'] ?? null;
-        if (!$user) return ['found' => false, 'error' => 'User context required'];
+        if (! $user) {
+            return ['found' => false, 'error' => 'User context required'];
+        }
 
         $msg = mb_strtolower($params['message'] ?? '');
         $filters = $this->dbContext->extractFilters($msg);
@@ -670,9 +684,11 @@ class AIAgentService
     private function toolGetPerbandingan(array $params): array
     {
         $user = $params['user'] ?? null;
-        if (!$user) return ['found' => false, 'error' => 'User context required'];
+        if (! $user) {
+            return ['found' => false, 'error' => 'User context required'];
+        }
 
-        $result = $this->dbContext->getMonthlyStats($user) . "\n\n" . $this->dbContext->getComparisonStats($user);
+        $result = $this->dbContext->getMonthlyStats($user)."\n\n".$this->dbContext->getComparisonStats($user);
 
         return [
             'found' => true,
@@ -683,13 +699,15 @@ class AIAgentService
     private function toolGetPhoneDetail(array $params): array
     {
         $user = $params['user'] ?? null;
-        if (!$user) return ['found' => false, 'error' => 'User context required'];
+        if (! $user) {
+            return ['found' => false, 'error' => 'User context required'];
+        }
 
         $msg = $params['message'] ?? '';
         $result = $this->dbContext->getPhoneDetails($user, $msg);
 
         return [
-            'found' => !str_contains($result, 'Tidak ditemukan'),
+            'found' => ! str_contains($result, 'Tidak ditemukan'),
             'results' => [['content' => $result]],
         ];
     }
@@ -707,7 +725,7 @@ class AIAgentService
 
         $q = Chat::inbound();
 
-        if ($user && !$user->isProvinsi()) {
+        if ($user && ! $user->isProvinsi()) {
             $q->where('wilayah', $user->wilayah);
         }
 
@@ -731,19 +749,9 @@ class AIAgentService
             $q->where('contact_number', $contactNumber);
         }
 
-        if (!empty($query)) {
-            $msg = mb_strtolower(trim($query));
-            $words = array_filter(explode(' ', $msg));
-            $q->where(function ($sub) use ($words, $msg) {
-                foreach ($words as $word) {
-                    if (strlen($word) > 2) {
-                        $sub->where('message', 'like', "%{$word}%");
-                    }
-                }
-                $sub->orWhere('transcription', 'like', "%{$msg}%");
-                $sub->orWhere('contact_name', 'like', "%{$msg}%");
-                $sub->orWhere('contact_number', 'like', "%{$msg}%");
-            });
+        if (! empty($query)) {
+            // Blind index untuk kolom PII terenkripsi
+            $q->textSearch((string) $query);
         }
 
         $results = $q->orderByDesc('timestamp')
@@ -756,10 +764,9 @@ class AIAgentService
 
         return [
             'found' => true,
-            'results' => [['content' => "Ditemukan {$results->count()} chat:\n" . $results->map(fn($c) =>
-                "- [{$c->wilayah}] {$c->contact_number} ({$c->sentiment}/{$c->intent_category}/{$c->urgency_level}): "
-                . substr($c->transcription ?? $c->message, 0, 100)
-                . (isset($c->topic_tags) && is_array($c->topic_tags) ? ' | Tags: ' . implode(', ', $c->topic_tags) : '')
+            'results' => [['content' => "Ditemukan {$results->count()} chat:\n".$results->map(fn ($c) => "- [{$c->wilayah}] {$c->contact_number} ({$c->sentiment}/{$c->intent_category}/{$c->urgency_level}): "
+                .substr($c->transcription ?? $c->message, 0, 100)
+                .(isset($c->topic_tags) && is_array($c->topic_tags) ? ' | Tags: '.implode(', ', $c->topic_tags) : '')
             )->implode("\n")]],
         ];
     }
@@ -771,16 +778,16 @@ class AIAgentService
         $user = $params['user'] ?? null;
 
         $validDimensions = ['wilayah', 'intent', 'sentimen', 'urgensi', 'topik'];
-        if (!in_array($dimension, $validDimensions)) {
-            return ['found' => false, 'results' => [['content' => "Dimensi tidak valid. Pilih: " . implode(', ', $validDimensions)]]];
+        if (! in_array($dimension, $validDimensions)) {
+            return ['found' => false, 'results' => [['content' => 'Dimensi tidak valid. Pilih: '.implode(', ', $validDimensions)]]];
         }
 
         $q = Chat::inbound();
-        if ($user && !$user->isProvinsi()) {
+        if ($user && ! $user->isProvinsi()) {
             $q->where('wilayah', $user->wilayah);
         }
 
-        $column = match($dimension) {
+        $column = match ($dimension) {
             'wilayah' => 'wilayah',
             'intent' => 'intent_category',
             'sentimen' => 'sentiment',
@@ -817,17 +824,17 @@ class AIAgentService
             return ['found' => false, 'results' => [['content' => "Tidak ada data untuk dimensi {$dimension}"]]];
         }
 
-        $total = array_sum(array_map(fn($r) => (int) explode(': ', $r)[1], $result));
+        $total = array_sum(array_map(fn ($r) => (int) explode(': ', $r)[1], $result));
 
         return [
             'found' => true,
-            'results' => [['content' => "Distribusi per {$dimension} (total {$total} chat):\n" . implode("\n", $result)]],
+            'results' => [['content' => "Distribusi per {$dimension} (total {$total} chat):\n".implode("\n", $result)]],
         ];
     }
 
     private function toolGetKnowledgeBase(array $params): array
     {
-        if (!$this->kb) {
+        if (! $this->kb) {
             return ['found' => false, 'results' => [['content' => 'Knowledge base service tidak tersedia.']]];
         }
 
@@ -842,10 +849,10 @@ class AIAgentService
             return ['found' => false, 'results' => [['content' => 'Tidak ada item knowledge base yang cocok.']]];
         }
 
-        $text = "Knowledge Base (ditemukan " . count($results) . "):\n";
+        $text = 'Knowledge Base (ditemukan '.count($results)."):\n";
         foreach ($results as $item) {
             $text .= "\n📌 {$item['question']}\n";
-            $text .= "   Jawab: " . substr($item['answer'], 0, 150) . "\n";
+            $text .= '   Jawab: '.substr($item['answer'], 0, 150)."\n";
             $text .= "   Kategori: {$item['category']} | Wilayah: {$item['wilayah']} | Frekuensi: {$item['frequency']}\n";
         }
 
@@ -859,7 +866,7 @@ class AIAgentService
         $user = $params['user'] ?? null;
 
         $q = Chat::inbound();
-        if ($user && !$user->isProvinsi()) {
+        if ($user && ! $user->isProvinsi()) {
             $q->where('wilayah', $user->wilayah);
         }
         if ($wilayah) {
@@ -884,7 +891,7 @@ class AIAgentService
             }
             foreach ($grouped as $intent => $wilayahs) {
                 $total = array_sum($wilayahs);
-                $details = collect($wilayahs)->map(fn($c, $w) => "{$w}: {$c}")->implode(', ');
+                $details = collect($wilayahs)->map(fn ($c, $w) => "{$w}: {$c}")->implode(', ');
                 $result[] = "📊 {$intent} (total {$total}): {$details}";
             }
         } elseif (str_contains($dimensions, 'sentimen') && str_contains($dimensions, 'urgensi')) {
@@ -953,7 +960,7 @@ class AIAgentService
                 ];
             }
 
-            if (!empty(trim($raw))) {
+            if (! empty(trim($raw))) {
                 return [
                     'response' => $raw,
                     'confidence' => 0.5,
@@ -963,6 +970,7 @@ class AIAgentService
             throw new \Exception('Empty response');
         } catch (\Throwable $e) {
             Log::error('AI Agent generation failed', ['error' => $e->getMessage()]);
+
             return [
                 'response' => $this->generateLocalFallback($message, $toolResults, $intent, $context),
                 'confidence' => 0.4,
@@ -972,7 +980,9 @@ class AIAgentService
 
     private function isUnreasonableRequest(string $message, string $intent): bool
     {
-        if ($intent === 'permintaan_tak_wajar') return true;
+        if ($intent === 'permintaan_tak_wajar') {
+            return true;
+        }
 
         $msg = mb_strtolower($message);
 
@@ -983,7 +993,9 @@ class AIAgentService
         ];
 
         foreach ($unreasonable as $pattern) {
-            if (str_contains($msg, $pattern)) return true;
+            if (str_contains($msg, $pattern)) {
+                return true;
+            }
         }
 
         $contradictory = [
@@ -993,7 +1005,9 @@ class AIAgentService
         ];
 
         foreach ($contradictory as $pattern) {
-            if (str_contains($msg, $pattern)) return true;
+            if (str_contains($msg, $pattern)) {
+                return true;
+            }
         }
 
         return false;
@@ -1002,9 +1016,14 @@ class AIAgentService
     private function hasToolData(array $toolResults): bool
     {
         foreach ($toolResults as $result) {
-            if (($result['found'] ?? false) && !empty($result['results'])) return true;
-            if (!empty($result['regions'])) return true;
+            if (($result['found'] ?? false) && ! empty($result['results'])) {
+                return true;
+            }
+            if (! empty($result['regions'])) {
+                return true;
+            }
         }
+
         return false;
     }
 
@@ -1013,7 +1032,7 @@ class AIAgentService
         $parts = [];
 
         foreach ($toolResults as $toolName => $result) {
-            if (!empty($result['results'])) {
+            if (! empty($result['results'])) {
                 $parts[] = "--- Hasil {$toolName} ---";
                 foreach ($result['results'] as $item) {
                     if (is_object($item)) {
@@ -1028,12 +1047,12 @@ class AIAgentService
                 $parts[] = "--- Akhir {$toolName} ---";
             }
 
-            if (!empty($result['regions'])) {
-                $parts[] = "Wilayah terdaftar: " . implode(', ', $result['regions']);
+            if (! empty($result['regions'])) {
+                $parts[] = 'Wilayah terdaftar: '.implode(', ', $result['regions']);
             }
         }
 
-        if (!empty($context['wilayah'])) {
+        if (! empty($context['wilayah'])) {
             $parts[] = "Wilayah user: {$context['wilayah']}";
         }
 
@@ -1045,42 +1064,42 @@ class AIAgentService
         string $currentTime, string $intent, bool $isUnreasonable, bool $hasData
     ): string {
         $dataInstruction = $hasData
-            ? "Gunakan data dari KONTEKS DATABASE di bawah untuk menjawab secara akurat."
-            : "Tidak ada data spesifik dari database. Gunakan pengetahuan umum Anda untuk membantu user dengan ramah.";
+            ? 'Gunakan data dari KONTEKS DATABASE di bawah untuk menjawab secara akurat.'
+            : 'Tidak ada data spesifik dari database. Gunakan pengetahuan umum Anda untuk membantu user dengan ramah.';
 
         $unreasonableInstruction = $isUnreasonable
-            ? "User mengajukan permintaan yang tidak wajar atau di luar kewenangan. "
-            . "Jelaskan dengan sopan bahwa Anda tidak bisa memproses permintaan tersebut, "
-            . "berikan alasan yang jelas, dan tawarkan alternatif bantuan yang valid."
-            : "";
+            ? 'User mengajukan permintaan yang tidak wajar atau di luar kewenangan. '
+            .'Jelaskan dengan sopan bahwa Anda tidak bisa memproses permintaan tersebut, '
+            .'berikan alasan yang jelas, dan tawarkan alternatif bantuan yang valid.'
+            : '';
 
-        $regionInstruction = "Anda memiliki akses data untuk seluruh wilayah BPS di Kepulauan Bangka Belitung. "
-            . "Wilayah yang tersedia: Bangka Barat, Bangka Tengah, Bangka Selatan, Bangka Timur, "
-            . "Belitung Timur, Belitung, Pangkalpinang, Bangka, dan Provinsi Kepulauan Bangka Belitung. "
-            . "Sebutkan wilayah dalam setiap jawaban yang relevan.";
+        $regionInstruction = 'Anda memiliki akses data untuk seluruh wilayah BPS di Kepulauan Bangka Belitung. '
+            .'Wilayah yang tersedia: Bangka Barat, Bangka Tengah, Bangka Selatan, Bangka Timur, '
+            .'Belitung Timur, Belitung, Pangkalpinang, Bangka, dan Provinsi Kepulauan Bangka Belitung. '
+            .'Sebutkan wilayah dalam setiap jawaban yang relevan.';
 
         return "Anda adalah asisten AI cerdas untuk {$userRole} PST {$wilayah}.\n"
-            . "Sistem: SIMPAN WA (Sistem Informasi Percakapan dan Ringkasan WhatsApp BPS).\n"
-            . "Waktu: {$currentTime} WIB\n\n"
-            . "### PANDUAN FORMAT JAWABAN (WAJIB) ###\n"
-            . "1. Jawab dengan teks biasa yang rapi — JANGAN gunakan karakter tabel atau garis panjang.\n"
-            . "2. Gunakan bullet point (-) dan nomor (1. 2. 3.) — jangan pakai | atau ---.\n"
-            . "3. Tulis angka dengan digit, misalnya 150 bukan seratus lima puluh.\n"
-            . "4. Gunakan tanda baca yang benar. Pisahkan bagian dengan baris kosong.\n"
-            . "5. Cantumkan wilayah untuk setiap data yang disebut.\n"
-            . "6. Gunakan emoji secukupnya: 📊 statistik, 💬 chat, 👥 kontak, ⏱️ waktu, 🎤 audio, 📱 WA.\n"
-            . "7. {$regionInstruction}\n"
-            . "8. {$dataInstruction}\n"
-            . "9. Jawab dengan bahasa Indonesia yang ramah, informatif, dan tepat.\n"
-            . "10. Jika user bertanya di luar konteks, tetap responsif dan bantu redirect dengan sopan.\n\n"
-            . "{$unreasonableInstruction}\n\n"
-            . "### DATA DARI TOOL (ANDA MEMILIKI AKSES DATABASE PENUH) ###\n"
-            . "{$contextText}\n\n"
-            . "### PESAN USER ###\n"
-            . "User: \"{$message}\"\n"
-            . "Intent terdeteksi: {$intent}\n\n"
-            . "Jawab dengan JSON:\n"
-            . "{\"response\": \"jawaban anda...\", \"confidence\": 0.95}";
+            ."Sistem: SIMPAN WA (Sistem Informasi Percakapan dan Ringkasan WhatsApp BPS).\n"
+            ."Waktu: {$currentTime} WIB\n\n"
+            ."### PANDUAN FORMAT JAWABAN (WAJIB) ###\n"
+            ."1. Jawab dengan teks biasa yang rapi — JANGAN gunakan karakter tabel atau garis panjang.\n"
+            ."2. Gunakan bullet point (-) dan nomor (1. 2. 3.) — jangan pakai | atau ---.\n"
+            ."3. Tulis angka dengan digit, misalnya 150 bukan seratus lima puluh.\n"
+            ."4. Gunakan tanda baca yang benar. Pisahkan bagian dengan baris kosong.\n"
+            ."5. Cantumkan wilayah untuk setiap data yang disebut.\n"
+            ."6. Gunakan emoji secukupnya: 📊 statistik, 💬 chat, 👥 kontak, ⏱️ waktu, 🎤 audio, 📱 WA.\n"
+            ."7. {$regionInstruction}\n"
+            ."8. {$dataInstruction}\n"
+            ."9. Jawab dengan bahasa Indonesia yang ramah, informatif, dan tepat.\n"
+            ."10. Jika user bertanya di luar konteks, tetap responsif dan bantu redirect dengan sopan.\n\n"
+            ."{$unreasonableInstruction}\n\n"
+            ."### DATA DARI TOOL (ANDA MEMILIKI AKSES DATABASE PENUH) ###\n"
+            ."{$contextText}\n\n"
+            ."### PESAN USER ###\n"
+            ."User: \"{$message}\"\n"
+            ."Intent terdeteksi: {$intent}\n\n"
+            ."Jawab dengan JSON:\n"
+            .'{"response": "jawaban anda...", "confidence": 0.95}';
     }
 
     private function generateLocalFallback(string $message, array $toolResults, string $intent, array $context): string
@@ -1088,38 +1107,40 @@ class AIAgentService
         $user = $context['user'] ?? null;
 
         if ($intent === 'permintaan_tak_wajar') {
-            return "Mohon maaf, saya tidak dapat memproses permintaan tersebut karena di luar kewenangan dan kapasitas sistem SIMPAN WA. Silakan ajukan pertanyaan terkait data statistik, chat WhatsApp, atau layanan PST BPS lainnya. 😊";
+            return 'Mohon maaf, saya tidak dapat memproses permintaan tersebut karena di luar kewenangan dan kapasitas sistem SIMPAN WA. Silakan ajukan pertanyaan terkait data statistik, chat WhatsApp, atau layanan PST BPS lainnya. 😊';
         }
 
         if ($intent === 'greetings') {
             $wilayah = $context['wilayah'] ?? 'BPS';
+
             return "Halo! 👋 Saya asisten AI SIMPAN WA {$wilayah}. Saya siap membantu Anda mengakses data chat, statistik per wilayah, informasi kontak, dan banyak lagi. Silakan tanyakan apa yang Anda butuhkan! 😊";
         }
 
         if ($intent === 'help') {
             return "🤖 Asisten SIMPAN WA\n\nSaya bisa membantu Anda:\n\n"
-                . "📊 Statistik Wilayah: Data per wilayah, Statistik Bangka Barat\n"
-                . "💬 Chat dan Pesan: Pesan terbaru, Chat negatif\n"
-                . "👥 Kontak: Kontak paling aktif, Cari nomor 62xxx\n"
-                . "⏱️ Performa: Waktu respon, Auto-reply\n"
-                . "🎤 Audio: Statistik pesan suara\n"
-                . "📅 Laporan: Ringkasan bulan ini\n\n"
-                . "Ada yang bisa saya bantu? 😊";
+                ."📊 Statistik Wilayah: Data per wilayah, Statistik Bangka Barat\n"
+                ."💬 Chat dan Pesan: Pesan terbaru, Chat negatif\n"
+                ."👥 Kontak: Kontak paling aktif, Cari nomor 62xxx\n"
+                ."⏱️ Performa: Waktu respon, Auto-reply\n"
+                ."🎤 Audio: Statistik pesan suara\n"
+                ."📅 Laporan: Ringkasan bulan ini\n\n"
+                .'Ada yang bisa saya bantu? 😊';
         }
 
         if ($intent === 'info_umum' || $intent === 'pertanyaan_umum' || $intent === 'lainnya') {
             $wilayah = $context['wilayah'] ?? 'BPS';
+
             return "Terima kasih atas pertanyaannya! Saya akan bantu jawab sebaik mungkin. 😊\n\n"
-                . "Saya adalah asisten AI SIMPAN WA {$wilayah}. Saya memiliki akses ke:\n"
-                . "• Data chat WhatsApp dari seluruh wilayah BPS Babel\n"
-                . "• Statistik pesan, kontak, dan performa petugas\n"
-                . "• Informasi eskalasi dan FAQ\n\n"
-                . "Bisa Anda jelaskan lebih detail apa yang ingin ditanyakan? Saya siap membantu! 👍";
+                ."Saya adalah asisten AI SIMPAN WA {$wilayah}. Saya memiliki akses ke:\n"
+                ."• Data chat WhatsApp dari seluruh wilayah BPS Babel\n"
+                ."• Statistik pesan, kontak, dan performa petugas\n"
+                ."• Informasi eskalasi dan FAQ\n\n"
+                .'Bisa Anda jelaskan lebih detail apa yang ingin ditanyakan? Saya siap membantu! 👍';
         }
 
         $textParts = [];
         foreach ($toolResults as $toolName => $result) {
-            if (!empty($result['results'])) {
+            if (! empty($result['results'])) {
                 foreach ($result['results'] as $item) {
                     if (is_object($item) && isset($item->content)) {
                         $textParts[] = $item->content;
@@ -1136,10 +1157,11 @@ class AIAgentService
 
         if ($user) {
             $stats = $this->dbContext->getChatStats($user);
+
             return $stats;
         }
 
-        return "Saya akan bantu cari informasinya. Bisa Anda jelaskan lebih detail atau coba kata kunci lain? 😊";
+        return 'Saya akan bantu cari informasinya. Bisa Anda jelaskan lebih detail atau coba kata kunci lain? 😊';
     }
 
     private function cleanJson(string $text): string
@@ -1155,7 +1177,9 @@ class AIAgentService
 
     private function loadConversationContext(?string $contactNumber): void
     {
-        if (!$contactNumber) return;
+        if (! $contactNumber) {
+            return;
+        }
 
         $maxMessages = config('ai.agent.context.max_messages', 10);
         $cacheKey = "ai_context:{$contactNumber}";
@@ -1169,7 +1193,9 @@ class AIAgentService
 
     private function saveConversationContext(?string $contactNumber): void
     {
-        if (!$contactNumber) return;
+        if (! $contactNumber) {
+            return;
+        }
 
         $cacheKey = "ai_context:{$contactNumber}";
         $ttl = now()->addHours(24);

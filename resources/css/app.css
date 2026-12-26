@@ -80,6 +80,32 @@
 
 html { height: 100%; }
 
+html.dark {
+    color-scheme: dark;
+    --canvas: #111827;
+    --surface: #1f2937;
+    --surface-2: #273549;
+    --border: #374151;
+    --border-light: #374151;
+    --text-title: #f1f5f9;
+    --text-body: #cbd5e1;
+    --text-muted: #94a3b8;
+    --panel: #1f2937;
+    --hairline: #374151;
+    --ink: #f1f5f9;
+    --ink-muted: #cbd5e1;
+    --ink-subtle: #94a3b8;
+    --brand-soft: #27355b;
+    --bps-soft: #27355b;
+}
+html.dark .bg-white, html.dark .card, html.dark .input, html.dark .select {
+    background-color: var(--surface) !important;
+    color: var(--text-body);
+    border-color: var(--border);
+}
+html.dark :is(.text-slate-800, .text-slate-700, .text-slate-600) { color: var(--text-title); }
+html.dark :is(.bg-slate-50, .bg-slate-100) { background-color: var(--surface-2); }
+
 body {
     font-family: 'Satoshi', 'Inter', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
     background: var(--canvas);

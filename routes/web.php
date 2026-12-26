@@ -1,10 +1,20 @@
 <?php
 
+use App\Http\Controllers\AIChatController;
+use App\Http\Controllers\AiChatsController;
+use App\Http\Controllers\AiLifecycleController;
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\MessageTagController;
+use App\Http\Controllers\PageController;
+use App\Http\Controllers\ProtectedMediaController;
 use Illuminate\Support\Facades\Route;
 
-use App\Http\Controllers\Auth\LoginController;
-use App\Http\Controllers\PageController;
-use App\Http\Controllers\AIChatController;
+Route::get('/storage/{path}', ProtectedMediaController::class)
+    ->where('path', '.*')->middleware(['auth', 'active'])->name('media.protected');
+
+Route::view('/knowledge', 'knowledge.index')->middleware([
+    'auth', 'active', 'role:admin_provinsi,koordinator_provinsi,admin_kabkota,koordinator_kabkota',
+])->name('knowledge');
 
 /*
 |--------------------------------------------------------------------------
@@ -14,14 +24,14 @@ use App\Http\Controllers\AIChatController;
 
 Route::get('/login', [
     LoginController::class,
-    'showLogin'
+    'showLogin',
 ])->name('login');
 
 // POST /login tanpa middleware guest — agar user bisa login ulang
 // tanpa terblokir oleh guest middleware yang redirect ke dashboard
 Route::post('/login', [
     LoginController::class,
-    'login'
+    'login',
 ])->middleware('throttle:login')->name('login.post');
 
 /*
@@ -40,7 +50,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::post('/logout', [
         LoginController::class,
-        'logout'
+        'logout',
     ])->name('logout');
 
     /*
@@ -61,7 +71,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::get('/dashboard', [
         PageController::class,
-        'dashboard'
+        'dashboard',
     ])->name('dashboard');
 
     /*
@@ -72,20 +82,18 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::get('/chat', [
         PageController::class,
-        'chat'
+        'chat',
     ])->name('chat');
 
     Route::get('/chat/{id}', [
         PageController::class,
-        'chatShow'
+        'chatShow',
     ])->name('chat.show');
 
     Route::get('/laporan', [
         PageController::class,
-        'laporan'
+        'laporan',
     ])->name('laporan');
-
-
 
     /*
     |--------------------------------------------------------------------------
@@ -95,7 +103,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::get('/bot-chat', [
         PageController::class,
-        'botChat'
+        'botChat',
     ])->name('bot-chat');
 
     /*
@@ -105,12 +113,12 @@ Route::middleware(['auth', 'active'])->group(function () {
     */
 
     Route::prefix('ai')->name('ai.')->group(function () {
-        Route::get('/sessions',         [AIChatController::class, 'sessions'])->name('sessions');
-        Route::post('/sessions',        [AIChatController::class, 'createSession'])->name('sessions.create');
-        Route::patch('/sessions/{id}',  [AIChatController::class, 'renameSession'])->name('sessions.rename');
+        Route::get('/sessions', [AIChatController::class, 'sessions'])->name('sessions');
+        Route::post('/sessions', [AIChatController::class, 'createSession'])->name('sessions.create');
+        Route::patch('/sessions/{id}', [AIChatController::class, 'renameSession'])->name('sessions.rename');
         Route::delete('/sessions/{id}', [AIChatController::class, 'deleteSession'])->name('sessions.delete');
-        Route::get('/history/{session}',[AIChatController::class, 'history'])->name('history');
-        Route::post('/chat',            [AIChatController::class, 'chat'])->name('chat')->middleware('throttle:20,1');
+        Route::get('/history/{session}', [AIChatController::class, 'history'])->name('history');
+        Route::post('/chat', [AIChatController::class, 'chat'])->name('chat')->middleware('throttle:20,1');
     });
 
     /*
@@ -129,15 +137,13 @@ Route::middleware(['auth', 'active'])->group(function () {
     |--------------------------------------------------------------------------
     */
     Route::prefix('ai-chats')->name('ai-chats.')->group(function () {
-        Route::get('/',         [\App\Http\Controllers\AiChatsController::class, 'index'])->name('index');
-        Route::get('/tambah',   [\App\Http\Controllers\AiChatsController::class, 'tambah'])->name('tambah');
-        Route::post('/store',   [\App\Http\Controllers\AiChatsController::class, 'store'])->name('store');
-        Route::get('/edit/{id}',[\App\Http\Controllers\AiChatsController::class, 'edit'])->name('edit');
-        Route::post('/update/{id}',[\App\Http\Controllers\AiChatsController::class, 'update'])->name('update');
-        Route::get('/hapus/{id}',[\App\Http\Controllers\AiChatsController::class, 'hapus'])->name('hapus');
+        Route::get('/', [AiChatsController::class, 'index'])->name('index');
+        Route::get('/tambah', [AiChatsController::class, 'tambah'])->name('tambah');
+        Route::post('/store', [AiChatsController::class, 'store'])->name('store');
+        Route::get('/edit/{id}', [AiChatsController::class, 'edit'])->name('edit');
+        Route::post('/update/{id}', [AiChatsController::class, 'update'])->name('update');
+        Route::get('/hapus/{id}', [AiChatsController::class, 'hapus'])->name('hapus');
     });
-
-
 
     /*
     |--------------------------------------------------------------------------
@@ -148,12 +154,12 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::middleware('role:admin_provinsi,koordinator_provinsi,admin_kabkota,koordinator_kabkota')->group(function () {
         Route::get('/ai-settings', [
             PageController::class,
-            'aiSettings'
+            'aiSettings',
         ])->name('ai-settings');
 
         Route::get('/settings/templates', [
             PageController::class,
-            'templates'
+            'templates',
         ])->name('settings.templates');
     });
 
@@ -168,10 +174,10 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         Route::get('/tts', [
             PageController::class,
-            'tts'
+            'tts',
         ])->name('tts');
 
-        Route::get('/message-tags', [\App\Http\Controllers\MessageTagController::class, 'index'])->name('message-tags');
+        Route::get('/message-tags', [MessageTagController::class, 'index'])->name('message-tags');
     });
 
     /*
@@ -182,7 +188,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::get('/whatsapp', [
         PageController::class,
-        'whatsapp'
+        'whatsapp',
     ])->name('whatsapp');
 
     /*
@@ -194,7 +200,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::middleware('role:admin_provinsi,koordinator_provinsi,admin_kabkota,koordinator_kabkota')->group(function () {
         Route::get('/analisis', [
             PageController::class,
-            'analisis'
+            'analisis',
         ])->name('analisis');
     });
 
@@ -207,14 +213,14 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::middleware('role:admin_provinsi,koordinator_provinsi,admin_kabkota,koordinator_kabkota')->group(function () {
         Route::get('/monitoring', [
             PageController::class,
-            'monitoring'
+            'monitoring',
         ])->name('monitoring');
 
         Route::get('/monitoring/pengawasan', [
             PageController::class,
-            'pengawasan'
+            'pengawasan',
         ])->name('monitoring.pengawasan');
-        
+
         Route::get('/health', function () {
             return view('health.index');
         })->name('health');
@@ -229,7 +235,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::middleware('role:admin_provinsi,admin_kabkota')->group(function () {
         Route::get('/users', [
             PageController::class,
-            'users'
+            'users',
         ])->name('users');
     });
 
@@ -240,7 +246,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     */
 
     Route::get('/ai-life', [
-        \App\Http\Controllers\AiLifecycleController::class,
-        'index'
+        AiLifecycleController::class,
+        'index',
     ])->name('ai-life');
 });

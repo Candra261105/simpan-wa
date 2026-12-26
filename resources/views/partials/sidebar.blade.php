@@ -11,7 +11,9 @@
             'group' => 'MENU UTAMA',
             'items' => [
                 ['route' => 'dashboard', 'label' => 'Dashboard',       'icon' => 'grid',  'roles' => null],
-                ['route' => 'chat',      'label' => 'Dokumentasi Chat', 'icon' => 'chat',  'roles' => null],
+                ['route' => 'chat',      'label' => 'Inbox WhatsApp', 'icon' => 'chat',  'roles' => null],
+                ['route' => 'knowledge', 'label' => 'Knowledge Base / FAQ', 'icon' => 'search', 'roles' => ['admin_provinsi','koordinator_provinsi','admin_kabkota','koordinator_kabkota']],
+                ['route' => 'laporan', 'label' => 'Laporan', 'icon' => 'chart-pie', 'roles' => null],
                 ['route' => 'tts',       'label' => 'Balas Suara (TTS)', 'icon' => 'microphone', 'roles' => ['admin_provinsi','admin_kabkota','petugas']],
                 ['route' => 'whatsapp',  'label' => 'WhatsApp',         'icon' => 'wa',    'roles' => null],
             ],

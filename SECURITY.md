@@ -1,39 +1,43 @@
 # Kebijakan Keamanan — SIMPAN WA
 
-## Melaporkan Kerentanan
+Laporkan kerentanan secara privat melalui GitHub Security Advisory/maintainer.
+Jangan mengirim kredensial, dump, session WhatsApp atau percakapan nyata dalam issue publik.
 
-Jangan buka issue publik untuk kerentanan aktif, detail eksploitasi, token, atau kredensial.
-Laporkan lewat GitHub Security Advisory atau kontak maintainer repositori secara privat.
+## Kontrol yang diterapkan
 
-## Cakupan Keamanan
+- Laravel 12/PHP 8.4, audit dependency Composer/npm sebagai gate CI tanpa `|| true`.
+- Login/API/webhook/kirim pesan dibatasi rate limit; API berbasis sesi dilindungi CSRF.
+- Header keamanan, HTTPS opsional wajib diaktifkan di produksi, proxy tepercaya eksplisit.
+- Header secret sidecar, rotasi secret lama/baru, allowlist IP opsional, dan CORS origin exact.
+- Nomor kontak terenkripsi deterministik terautentikasi; nama/teks menggunakan Laravel Encryption.
+- Blind index token untuk pencarian, audit akses, otorisasi wilayah dan lampiran privat.
+- Soft delete untuk operasi biasa, pemusnahan permanen sesuai jadwal retensi.
+- Queue webhook terenkripsi; hasil ekspor PDF terenkripsi sementara dan hanya pemilik yang dapat mengunduh.
+- Backup AES-CBC + HMAC, verifikasi sebelum dekripsi, dukungan disk S3/MinIO.
+- Review FAQ/template sebelum aktif dan fallback ke petugas untuk knowledge yang belum terpercaya.
 
-Yang sudah diterapkan:
+## Sebelum produksi
 
-- Autentikasi web dengan rate limiting (`RATE_LIMIT_LOGIN`, bawaan 10 percobaan/menit)
-- Rate limiting endpoint API (`RATE_LIMIT_API`, bawaan 120/menit) dan endpoint kirim WhatsApp (`RATE_LIMIT_WA_SEND`, bawaan 30/menit)
-- Endpoint AI dengan rate limiting tambahan
-- Webhook WhatsApp dilindungi header `X-WA-Secret`; `WA_SECRET` wajib diisi melalui `.env` (tidak ada default hardcoded)
-- Role-based access control dan pembatasan data berdasarkan wilayah
-- Security headers pada respons web/API: CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, serta HSTS saat HTTPS
-- `SEED_ADMIN_PASSWORD` minimal 12 karakter saat seeding
-- Deduplikasi pesan webhook (`wa_message_id` dan `dedup_hash`) untuk mencegah data ganda
+1. `APP_ENV=production`, `APP_DEBUG=false`, `FORCE_HTTPS=true`, `SESSION_SECURE_COOKIE=true`.
+2. Generate secret unik, tidak menggunakan placeholder contoh. Simpan `APP_KEY` dan kunci backup terpisah.
+3. Atur `TRUSTED_PROXIES` hanya untuk reverse proxy sah, serta `WA_ALLOWED_IPS` jika IP sidecar tetap.
+4. Gunakan user MySQL non-root dan Redis di jaringan privat; jangan membuka port DB/Redis/sidecar ke internet.
+5. Aktifkan cache/queue Redis, Horizon, scheduler; batasi `/horizon` ke admin provinsi.
+6. Jalankan backfill PII dan indeks saat maintenance, setelah backup teruji. Jangan mencampur data legacy/enkripsi pada operasi normal.
+7. Jangan expose `public/storage` langsung: konfigurasi Nginx di repo memaksa `/storage/*` melewati otorisasi Laravel.
+8. Uji kirim/terima, dedup, reconnect, failover, scoping, retensi dan restore pada staging terisolasi.
+9. Sediakan monitoring eksternal; scheduler lokal tidak dapat memberi alert saat seluruh host mati.
+10. Tetapkan pengendali data, kebijakan AI/provider, retensi, hak subjek data dan SOP insiden.
 
-## Batasan yang Perlu Diketahui
+## Batasan penting
 
-- Data percakapan (PII) disimpan di database tanpa enkripsi tingkat aplikasi; sidecar WhatsApp mengakses database yang sama
-- Belum ada verifikasi email, reset password mandiri, atau 2FA
-- Audit log aktivitas admin tersedia melalui model `ActivityLog`, namun belum mencakup seluruh aksi sensitif
-- Fitur AI mengirim data ke provider eksternal (Groq, Gemini, OpenRouter, DeepSeek, dst.); aktifkan hanya jika diperlukan
+- Enkripsi deterministik/blind index mengungkap kesamaan/frekuensi data. Ini bukan anonimisasi.
+- Lampiran biner perlu enkripsi disk/volume dan backup. Database selain kolom PII chat masih menyimpan metadata; FAQ draf harus disunting agar bebas PII sebelum terbit.
+- Laravel/Node mengakses plaintext saat proses berjalan. Kompromi aplikasi beserta kuncinya tetap berbahaya.
+- Tidak ada jaminan exactly-once di jaringan WhatsApp setelah timeout ambigu. Kirim otomatis tidak diulang membabi buta.
+- Teks tombol adalah fallback bernomor, bukan tombol native WhatsApp Business API.
+- Belum mencakup 2FA, verifikasi email, reset password mandiri atau pentest independen.
+- whatsapp-web.js menggunakan WhatsApp Web tidak resmi; risiko perubahan protokol/pembatasan akun tetap ada.
+- Kepatuhan UU PDP tidak bisa dinyatakan hanya dari implementasi teknis.
 
-## Sebelum Deploy Produksi
-
-1. Salin `.env.example` ke `.env`, isi semua variabel wajib
-2. Atur `APP_ENV=production`, `APP_DEBUG=false`, dan `APP_KEY` acak
-3. Ganti `WA_SECRET` dengan nilai acak minimal 32 karakter; samakan di `wa-sidecar/.env`
-4. Ganti `SEED_ADMIN_PASSWORD` dengan password kuat; hapus akun default setelah provisioning
-5. Aktifkan HTTPS di belakang reverse proxy (CSP & HSTS akan menyesuaikan)
-6. Batasi origin yang diizinkan pada konfigurasi CORS/sidecar
-7. Aktifkan Redis untuk cache dan queue
-8. Atur backup database harian secara terenkripsi
-9. Uji `php artisan chats:prune --dry-run` sebelum mengaktifkan retensi otomatis
-10. Jangan pernah commit `.env`, `auth.json`, kunci API, atau dump database
+Lihat `docs/PRIVASI.md` dan `docs/DEPLOYMENT.md`.
