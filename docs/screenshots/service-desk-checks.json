@@ -1,0 +1,209 @@
+{
+  "pages": [
+    {
+      "path": "/dashboard",
+      "width": 1440,
+      "status": 200,
+      "document": 1440,
+      "viewport": 1440
+    },
+    {
+      "path": "/chat",
+      "width": 1440,
+      "status": 200,
+      "document": 1440,
+      "viewport": 1440
+    },
+    {
+      "path": "/knowledge",
+      "width": 1440,
+      "status": 200,
+      "document": 1440,
+      "viewport": 1440
+    },
+    {
+      "path": "/laporan",
+      "width": 1440,
+      "status": 200,
+      "document": 1440,
+      "viewport": 1440
+    },
+    {
+      "path": "/tts",
+      "width": 1440,
+      "status": 200,
+      "document": 1440,
+      "viewport": 1440
+    },
+    {
+      "path": "/whatsapp",
+      "width": 1440,
+      "status": 200,
+      "document": 1440,
+      "viewport": 1440
+    },
+    {
+      "path": "/analisis",
+      "width": 1440,
+      "status": 200,
+      "document": 1440,
+      "viewport": 1440
+    },
+    {
+      "path": "/monitoring",
+      "width": 1440,
+      "status": 200,
+      "document": 1440,
+      "viewport": 1440
+    },
+    {
+      "path": "/monitoring/pengawasan",
+      "width": 1440,
+      "status": 200,
+      "document": 1440,
+      "viewport": 1440
+    },
+    {
+      "path": "/data-explorer",
+      "width": 1440,
+      "status": 200,
+      "document": 1440,
+      "viewport": 1440
+    },
+    {
+      "path": "/bot-chat",
+      "width": 1440,
+      "status": 200,
+      "document": 1440,
+      "viewport": 1440
+    },
+    {
+      "path": "/ai-settings",
+      "width": 1440,
+      "status": 200,
+      "document": 1440,
+      "viewport": 1440
+    },
+    {
+      "path": "/settings/templates",
+      "width": 1440,
+      "status": 200,
+      "document": 1440,
+      "viewport": 1440
+    },
+    {
+      "path": "/users",
+      "width": 1440,
+      "status": 200,
+      "document": 1440,
+      "viewport": 1440
+    },
+    {
+      "path": "/dashboard",
+      "width": 390,
+      "status": 200,
+      "document": 390,
+      "viewport": 390
+    },
+    {
+      "path": "/chat",
+      "width": 390,
+      "status": 200,
+      "document": 390,
+      "viewport": 390
+    },
+    {
+      "path": "/knowledge",
+      "width": 390,
+      "status": 200,
+      "document": 390,
+      "viewport": 390
+    },
+    {
+      "path": "/laporan",
+      "width": 390,
+      "status": 200,
+      "document": 390,
+      "viewport": 390
+    },
+    {
+      "path": "/tts",
+      "width": 390,
+      "status": 200,
+      "document": 390,
+      "viewport": 390
+    },
+    {
+      "path": "/whatsapp",
+      "width": 390,
+      "status": 200,
+      "document": 390,
+      "viewport": 390
+    },
+    {
+      "path": "/analisis",
+      "width": 390,
+      "status": 200,
+      "document": 390,
+      "viewport": 390
+    },
+    {
+      "path": "/monitoring",
+      "width": 390,
+      "status": 200,
+      "document": 390,
+      "viewport": 390
+    },
+    {
+      "path": "/monitoring/pengawasan",
+      "width": 390,
+      "status": 200,
+      "document": 390,
+      "viewport": 390
+    },
+    {
+      "path": "/data-explorer",
+      "width": 390,
+      "status": 200,
+      "document": 390,
+      "viewport": 390
+    },
+    {
+      "path": "/bot-chat",
+      "width": 390,
+      "status": 200,
+      "document": 390,
+      "viewport": 390
+    },
+    {
+      "path": "/ai-settings",
+      "width": 390,
+      "status": 200,
+      "document": 390,
+      "viewport": 390
+    },
+    {
+      "path": "/settings/templates",
+      "width": 390,
+      "status": 200,
+      "document": 390,
+      "viewport": 390
+    },
+    {
+      "path": "/users",
+      "width": 390,
+      "status": 200,
+      "document": 390,
+      "viewport": 390
+    }
+  ],
+  "checks": [
+    "Login dan pengalih visibilitas kata sandi",
+    "Inbox 320/390/768/1024/1440; navigasi mobile dan fokus",
+    "Peralihan tema gelap dan terang",
+    "Dialog template: fokus awal, pembatasan Tab, Escape, fokus kembali"
+  ],
+  "page_errors": [],
+  "http_errors": [],
+  "passed": true
+}

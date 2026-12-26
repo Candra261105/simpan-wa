@@ -2,13 +2,13 @@
 @section('title', 'Dashboard')
 
 @section('content')
-<div x-data="dashboard()" x-init="init()">
+<div x-data="dashboard()">
 
     {{-- ── Header & Period Filter ──────────────────────────────── --}}
     <div class="page-header">
         <div class="page-header-left">
             <h1>Dashboard Layanan PST</h1>
-            <p>Monitoring real-time operasional dan analitik kecerdasan buatan.</p>
+            <p>Pantau pesan masuk, kontak, dan perkembangan layanan sesuai wilayah kerja.</p>
         </div>
         <div class="flex items-center gap-3 flex-wrap justify-end">
             <div class="text-[11px] font-semibold text-ink-subtle bg-white/70 border border-border rounded-xl px-3 py-2">
@@ -16,7 +16,7 @@
                 <span class="ml-2" :class="queueOnline ? 'text-green-600' : 'text-amber-600'" x-text="queueOnline ? 'Queue aktif' : 'Queue belum terdeteksi'"></span>
             </div>
             <button @click="regenerateSummary()" class="btn btn-outline btn-sm" :disabled="summaryRefreshing">
-                <span x-show="!summaryRefreshing">Regenerate Ringkasan</span>
+                <span x-show="!summaryRefreshing">Perbarui Ringkasan</span>
                 <span x-show="summaryRefreshing">Memproses...</span>
             </button>
         <div class="period-tabs">

@@ -1,18 +1,18 @@
 @extends('layouts.app')
-@section('title', 'Dokumentasi Chat')
+@section('title', 'Inbox WhatsApp')
 
 @section('content')
-<div x-data="chatDoc()" x-init="init()" id="doc-root" class="h-[calc(100vh-140px)] min-h-[600px]">
+<div x-data="chatDoc()" id="doc-root" class="inbox-workspace" :class="{ 'contact-open': mobileThreadOpen }">
 
-    <div class="card h-full flex overflow-hidden p-0 border-none shadow-2xl">
+    <div class="inbox-layout">
 
         {{-- ── Panel Kiri: Contact List ─────────────────────────── --}}
-        <div class="w-64 sm:w-72 md:w-80 xl:w-96 flex flex-col border-r border-hairline bg-white/40 backdrop-blur-md">
+        <section class="inbox-contacts" aria-label="Daftar percakapan">
             
             {{-- Header --}}
-            <div class="p-3 sm:p-4 md:p-5" style="background:var(--brand);color:#fff">
-                <h1 class="text-sm sm:text-base font-bold tracking-tight">Dokumentasi Chat</h1>
-                <p class="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest mt-0.5" style="opacity:.65">Arsip Percakapan WhatsApp</p>
+            <div class="inbox-list-heading">
+                <h1>Inbox WhatsApp</h1>
+                <p>Percakapan dan tindak lanjut pelayanan</p>
             </div>
 
             {{-- Filter Bar --}}
@@ -20,8 +20,8 @@
                 {{-- Baris 1: Tahun + Bulan --}}
                 <div class="grid grid-cols-2 gap-1.5 sm:gap-2">
                     <div>
-                        <label class="text-[10px] font-semibold text-ink-subtle uppercase tracking-wider block mb-1">Tahun</label>
-                        <select x-model="year" @change="load(1)"
+                        <label for="inbox-year" class="text-[10px] font-semibold text-ink-subtle block mb-1">Tahun</label>
+                        <select id="inbox-year" x-model="year" @change="load(1)"
                                 class="input text-xs py-1.5 px-2 w-full" style="border-radius:8px">
                             @for ($y = date('Y'); $y >= date('Y') - 3; $y--)
                                 <option value="{{ $y }}">{{ $y }}</option>
@@ -29,8 +29,8 @@
                         </select>
                     </div>
                     <div>
-                        <label class="text-[10px] font-semibold text-ink-subtle uppercase tracking-wider block mb-1">Bulan</label>
-                        <select x-model="month" @change="load(1)"
+                        <label for="inbox-month" class="text-[10px] font-semibold text-ink-subtle block mb-1">Bulan</label>
+                        <select id="inbox-month" x-model="month" @change="load(1)"
                                 class="input text-xs py-1.5 px-2 w-full" style="border-radius:8px">
                             <option value="">Semua</option>
                             @foreach(['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Ags','Sep','Okt','Nov','Des'] as $i => $m)
@@ -41,37 +41,37 @@
                 </div>
                 {{-- Baris 2: Sentimen & Prioritas --}}
                 <div class="grid grid-cols-2 gap-1.5 sm:gap-2">
-                    <select x-model="sentiment" @change="load(1)"
+                    <select x-model="sentiment" @change="load(1)" aria-label="Filter sentimen"
                             class="input text-xs py-1.5 px-2 w-full" style="border-radius:8px">
                         <option value="all">Semua Sentimen</option>
-                        <option value="positif">😊 Positif</option>
-                        <option value="netral">😐 Netral</option>
-                        <option value="negatif">😤 Negatif</option>
+                        <option value="positif">Positif</option>
+                        <option value="netral">Netral</option>
+                        <option value="negatif">Negatif</option>
                     </select>
-                    <select x-model="priority" @change="load(1)"
+                    <select x-model="priority" @change="load(1)" aria-label="Filter prioritas"
                             class="input text-xs py-1.5 px-2 w-full" style="border-radius:8px">
                         <option value="all">Semua Prioritas</option>
-                        <option value="urgent">🔴 Mendesak</option>
-                        <option value="high">🟠 Tinggi</option>
-                        <option value="normal">🔵 Normal</option>
-                        <option value="low">⚪ Rendah</option>
+                        <option value="urgent">Mendesak</option>
+                        <option value="high">Tinggi</option>
+                        <option value="normal">Normal</option>
+                        <option value="low">Rendah</option>
                     </select>
                 </div>
                 <div class="grid grid-cols-2 gap-1.5 sm:gap-2">
-                    <button @click="needsHuman = !needsHuman; load(1)"
+                    <button @click="needsHuman = !needsHuman; load(1)" :aria-pressed="needsHuman.toString()"
                             :class="needsHuman ? 'bg-danger text-white border-danger' : 'bg-white text-ink-subtle border-border'"
                             class="text-[10px] font-bold py-1.5 px-2 rounded-lg border transition-colors">
-                        🚨 Perlu Petugas
+                        Perlu Petugas
                     </button>
-                    <button @click="mine = !mine; load(1)"
+                    <button @click="mine = !mine; load(1)" :aria-pressed="mine.toString()"
                             :class="mine ? 'bg-bps text-white border-bps' : 'bg-white text-ink-subtle border-border'"
                             class="text-[10px] font-bold py-1.5 px-2 rounded-lg border transition-colors">
-                        👤 Tugas Saya
+                        Tugas Saya
                     </button>
                 </div>
                 {{-- Baris 3: Search --}}
                 <div class="relative">
-                    <input type="text" x-model.debounce.400ms="search"
+                    <input type="search" x-model.debounce.400ms="search" aria-label="Cari kontak atau pesan"
                            placeholder="Cari kontak atau pesan..."
                            class="input w-full pl-8 text-xs py-1.5" style="border-radius:8px">
                     <svg class="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-ink-subtle" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -100,23 +100,23 @@
                 {{-- Empty --}}
                 <template x-if="!loading && conversations.length === 0">
                     <div class="p-12 text-center opacity-40">
-                        <div class="text-4xl mb-3">📭</div>
                         <p class="text-xs font-bold text-ink uppercase tracking-wider">Tidak ada data</p>
+                        <p class="text-xs mt-2">Coba ubah filter atau kata pencarian.</p>
                     </div>
                 </template>
 
                 {{-- Items --}}
                 <template x-for="item in conversations" :key="item.contact_number">
-                    <div @click="openContact(item)"
-                         :class="activeContact === item.contact_number ? 'bg-bps/5 border-l-4 border-bps' : 'hover:bg-white/30 border-l-4 border-transparent'"
-                         class="p-4 cursor-pointer border-b border-hairline transition-all duration-200 group">
+                    <button type="button" @click="openContact(item)" :aria-pressed="(activeContact === item.contact_number).toString()"
+                         :class="{ 'is-active': activeContact === item.contact_number }"
+                         class="contact-row group">
                         
                         <div class="flex items-center justify-between mb-1">
-                            <span class="text-xs font-bold text-ink truncate group-hover:text-bps transition-colors" x-text="item.contact_name || item.contact_number"></span>
-                            <span class="text-[9px] font-bold text-ink-subtle uppercase" x-text="item.timestamp_label"></span>
+                            <span class="contact-name text-ink truncate" x-text="item.contact_name || item.contact_number"></span>
+                            <span class="contact-date text-ink-subtle" x-text="item.timestamp_label"></span>
                         </div>
                         
-                        <p class="text-[11px] text-ink-muted truncate mb-2" x-text="item.preview"></p>
+                        <p class="contact-preview text-ink-muted truncate" x-text="item.preview"></p>
                         
                         <div class="flex flex-wrap items-center gap-1.5">
                             <span class="px-1.5 py-0.5 rounded bg-bps-soft text-bps text-[8px] font-bold uppercase tracking-wider" x-text="item.message_count + ' Pesan'"></span>
@@ -135,33 +135,33 @@
                                       x-text="priorityLabel(item.priority)"></span>
                             </template>
                         </div>
-                    </div>
+                    </button>
                 </template>
             </div>
 
             {{-- Pagination --}}
-            <div class="p-3 border-t border-hairline bg-white/30 flex items-center justify-between" x-show="meta.total > 0">
+            <div class="inbox-pagination p-3 border-t border-hairline flex items-center justify-between" x-show="meta.total > 0">
                 <span class="text-[10px] font-bold text-ink-subtle uppercase" x-text="meta.total + ' Kontak'"></span>
                 <div class="flex items-center gap-2">
-                    <button @click="load(meta.current_page - 1)" :disabled="meta.current_page <= 1" class="btn btn-ghost p-1">
+                    <button @click="load(meta.current_page - 1)" :disabled="meta.current_page <= 1" class="btn btn-ghost p-1" aria-label="Halaman sebelumnya">
                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M15 19l-7-7 7-7" stroke-width="2"/></svg>
                     </button>
                     <span class="text-[10px] font-bold text-ink" x-text="meta.current_page + '/' + meta.last_page"></span>
-                    <button @click="load(meta.current_page + 1)" :disabled="meta.current_page >= meta.last_page" class="btn btn-ghost p-1">
+                    <button @click="load(meta.current_page + 1)" :disabled="meta.current_page >= meta.last_page" class="btn btn-ghost p-1" aria-label="Halaman berikutnya">
                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M9 5l7 7-7 7" stroke-width="2"/></svg>
                     </button>
                 </div>
             </div>
-        </div>
+        </section>
 
         {{-- ── Panel Kanan: Message Thread ──────────────────────── --}}
-        <div class="flex-1 flex flex-col bg-canvas/40">
+        <section class="inbox-thread" aria-label="Isi percakapan">
             
             <template x-if="!activeContact">
-                <div class="flex-1 flex flex-col items-center justify-center opacity-30">
-                    <div class="text-6xl mb-6">💬</div>
-                    <h2 class="text-lg font-bold text-ink uppercase tracking-widest">Pilih Percakapan</h2>
-                    <p class="text-xs font-medium mt-2">Klik kontak di sebelah kiri untuk melihat detail</p>
+                <div class="inbox-empty">
+                    <svg width="42" height="42" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8A8.5 8.5 0 0 1 12.5 20a8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8A8.5 8.5 0 0 1 8.7 3.9a8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/></svg>
+                    <h2>Pilih percakapan</h2>
+                    <p>Buka kontak untuk membaca pesan dan melanjutkan penanganan.</p>
                 </div>
             </template>
 
@@ -169,10 +169,13 @@
                 <div class="flex flex-col h-full overflow-hidden">
                     
                     {{-- Header --}}
-                    <div class="px-5 py-4 bg-white border-b border-hairline flex flex-wrap items-center justify-between gap-3">
+                    <div class="inbox-thread-header">
+                        <button type="button" @click="backToContacts()" class="btn btn-ghost btn-sm inbox-back mb-2">
+                            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                            Daftar percakapan
+                        </button>
                         <div class="flex items-center gap-3 min-w-0">
-                            <div class="w-10 h-10 rounded-xl text-white flex items-center justify-center font-bold text-sm flex-shrink-0"
-                                 style="background:linear-gradient(135deg,var(--brand),var(--brand-light))"
+                             <div class="inbox-avatar w-10 h-10 rounded-xl text-white flex items-center justify-center font-bold text-sm flex-shrink-0"
                                  x-text="(activeInfo.contact_name || activeInfo.contact_number || '?').charAt(0).toUpperCase()">
                             </div>
                             <div class="min-w-0">
@@ -195,13 +198,13 @@
                             </div>
                         </div>
 
-                        <div class="flex flex-wrap items-center justify-end gap-2">
+                        <div class="inbox-actions">
                             <button @click="assignToMe()" :disabled="actioning"
                                     class="btn btn-white btn-sm text-[11px]"
-                                    x-text="activeInfo.assigned_to === currentUserId ? 'Sudah Ditugaskan' : 'Assign ke Saya'"></button>
+                                    x-text="activeInfo.assigned_to === currentUserId ? 'Ditugaskan ke Anda' : 'Tugaskan ke saya'"></button>
                             <select :value="activeInfo.priority || 'normal'"
                                     @change="setPriority($event.target.value)"
-                                    class="input text-[11px] py-1.5 px-2" style="border-radius:8px" title="Prioritas">
+                                    class="input text-[11px] py-1.5 px-2" aria-label="Prioritas percakapan">
                                 <option value="low">Prioritas Rendah</option>
                                 <option value="normal">Prioritas Normal</option>
                                 <option value="high">Prioritas Tinggi</option>
@@ -215,7 +218,7 @@
                                class="btn btn-white btn-sm text-[11px]">Ekspor</a>
 
                             <button @click="queuePdf()" :disabled="exporting"
-                                    class="btn btn-primary btn-sm text-[11px]"
+                                    class="btn btn-white btn-sm text-[11px]"
                                     x-text="exporting ? 'Menyiapkan PDF…' : 'Unduh PDF'"></button>
                         </div>
                     </div>
@@ -230,15 +233,14 @@
                                     <template x-if="shouldShowDate(idx)">
                                         <div class="w-full flex items-center gap-4 my-6">
                                             <div class="flex-1 h-px bg-hairline"></div>
-                                            <span class="text-[10px] font-bold text-ink-subtle uppercase tracking-widest px-3 py-1 bg-white/50 rounded-full border border-hairline" x-text="getDateLabel(msg.timestamp)"></span>
+                                            <span class="inbox-date text-[10px] px-3 py-1 rounded border border-hairline" x-text="getDateLabel(msg.timestamp)"></span>
                                             <div class="flex-1 h-px bg-hairline"></div>
                                         </div>
                                     </template>
 
                                     {{-- Bubble --}}
-                                    <div class="max-w-[80%] rounded-2xl p-4 shadow-sm transition-all duration-300"
-                                         :class="msg.direction === 'outbound' ? 'rounded-tr-none' : 'bg-white border border-border text-ink rounded-tl-none'"
-                                         :style="msg.direction === 'outbound' ? 'background:var(--brand);color:#ffffff' : ''">
+                                     <div class="message-bubble"
+                                          :class="msg.direction === 'outbound' ? 'outgoing' : 'bg-white border border-border text-ink'">
                                         
                                         {{-- Audio --}}
                                         <template x-if="msg.message_type === 'audio'">
@@ -247,7 +249,7 @@
                                                     <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/></svg>
                                                 </div>
                                                 <div class="flex-1">
-                                                    <p class="text-[10px] font-bold uppercase tracking-wider opacity-70">Voice Message</p>
+                                                    <p class="text-[10px] font-bold opacity-70">Pesan suara</p>
                                                     <template x-if="msg.media_url">
                                                         <audio controls class="w-full mt-2" style="height: 28px;">
                                                             <source :src="msg.media_url" type="audio/ogg">
@@ -291,13 +293,12 @@
                                                 <template x-if="msg.media_url">
                                                     <div class="flex items-center gap-2 p-2 rounded-lg mt-1"
                                                          :class="msg.direction === 'outbound' ? 'bg-white/10' : 'bg-slate-100'">
-                                                        <svg class="w-7 h-7 shrink-0" :class="msg.direction === 'outbound' ? 'text-white' : 'text-red-500'" fill="currentColor" viewBox="0 0 20 20">
+                                                        <svg class="w-7 h-7 shrink-0 text-bps" fill="currentColor" viewBox="0 0 20 20">
                                                             <path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clip-rule="evenodd"/>
                                                         </svg>
                                                         <div class="flex-1 min-w-0">
                                                             <a :href="msg.media_url" target="_blank" download
                                                                class="text-xs font-medium hover:underline block truncate"
-                                                               :class="msg.direction === 'outbound' ? 'text-white' : 'text-slate-700'"
                                                                x-text="msg.media_url.split('/').pop()">
                                                             </a>
                                                             <p class="text-[9px] opacity-60">Klik untuk download</p>
@@ -354,7 +355,7 @@
                                             <template x-if="msg.direction === 'inbound' && !msg.is_auto_replied">
                                                 <button @click="getAiSuggestion(msg)" 
                                                         class="px-2 py-0.5 rounded bg-white/20 text-[8px] font-bold uppercase hover:bg-white/40 transition-colors mr-auto">
-                                                    🤖 Saran AI
+                                                    Saran AI
                                                 </button>
                                             </template>
                                             <span class="text-[9px] font-bold uppercase tracking-tighter" x-text="fmtTime(msg.timestamp)"></span>
@@ -371,7 +372,7 @@
                     {{-- AI Suggestion Area --}}
                     <div x-show="aiSuggestion" x-transition class="p-4 bg-bps-soft border-t border-bps/10">
                         <div class="flex items-center justify-between mb-2">
-                            <p class="text-[10px] font-bold text-bps uppercase tracking-wider">🤖 Rekomendasi Jawaban AI</p>
+                            <p class="text-[10px] font-bold text-bps">Saran jawaban AI · Periksa sebelum dikirim</p>
                             <button @click="aiSuggestion = null" class="text-bps hover:text-bps-dark">
                                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M6 18L18 6M6 6l12 12" stroke-width="2"/></svg>
                             </button>
@@ -386,12 +387,13 @@
                     </div>
 
                     {{-- Ringkasan & Catatan Internal (F6/G) --}}
-                    <div class="border-t border-hairline bg-white">
+                     <div class="inbox-tools">
+                     <div class="border-t border-hairline bg-white">
                         <div class="flex">
-                            <button @click="toggleSummary()"
+                            <button @click="toggleSummary()" :aria-expanded="showSummary.toString()"
                                     class="flex-1 px-4 py-2 text-[10px] font-bold text-slate-500 uppercase tracking-wider hover:bg-slate-50 transition-colors"
                                     x-text="showSummary ? 'Tutup Ringkasan' : 'Ringkasan Percakapan'"></button>
-                            <button @click="toggleNotes()"
+                            <button @click="toggleNotes()" :aria-expanded="showNotes.toString()"
                                     class="flex-1 px-4 py-2 text-[10px] font-bold text-slate-500 uppercase tracking-wider hover:bg-slate-50 transition-colors border-l border-hairline"
                                     x-text="(showNotes ? 'Tutup Catatan' : 'Catatan Internal') + ' (' + notes.length + ')'"></button>
                         </div>
@@ -422,7 +424,7 @@
                         <div x-show="showNotes" x-collapse class="px-4 pb-3 space-y-2">
                             <div class="flex gap-2">
                                 <input type="text" x-model="noteText" @keydown.enter.prevent="addNote()"
-                                       placeholder="Tulis catatan internal (tidak dikirim ke pelanggan)..."
+                                       placeholder="Catatan internal, tidak dikirim ke pemohon…" aria-label="Catatan internal baru"
                                        class="input flex-1 text-xs py-1.5">
                                 <button @click="addNote()" :disabled="!noteText.trim() || savingNote"
                                         class="btn btn-primary btn-sm text-[11px]">Simpan</button>
@@ -449,7 +451,7 @@
 
                     {{-- Template Panel --}}
                     <div class="border-t border-hairline">
-                        <button @click="showTemplatePanel = !showTemplatePanel; if(showTemplatePanel && !templates.length) loadTemplates()"
+                        <button @click="showTemplatePanel = !showTemplatePanel; if(showTemplatePanel && !templates.length) loadTemplates()" :aria-expanded="showTemplatePanel.toString()"
                                 class="w-full px-4 py-2 flex items-center gap-2 text-[10px] font-bold text-slate-500 uppercase tracking-wider hover:bg-slate-50 transition-colors">
                             <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
@@ -489,9 +491,10 @@
                             </div>
                         </div>
                     </div>
+                    </div>
 
-                    {{-- Quick Reply Input --}}
-                    <div class="p-4 bg-white border-t border-hairline flex items-end gap-3">
+                     {{-- Quick Reply Input --}}
+                     <div class="inbox-composer p-4 border-t border-hairline flex items-end gap-3">
                         <div class="flex-1">
                             <textarea x-model="replyText" 
                                       rows="1" 
@@ -499,10 +502,10 @@
                                       @input.debounce.500ms="claimConversation()"
                                       class="input w-full text-xs py-2.5 px-4 resize-none min-h-[40px] max-h-32 custom-scrollbar" 
                                       style="border-radius:12px"
-                                      placeholder="Tulis balasan manual..."></textarea>
+                                       placeholder="Tulis balasan untuk pemohon…" aria-label="Balasan untuk pemohon"></textarea>
                         </div>
                         <button @click="sendManualReply()" 
-                                :disabled="!replyText.trim() || sending"
+                                 :disabled="!replyText.trim() || sending" aria-label="Kirim balasan"
                                 class="w-10 h-10 rounded-xl bg-bps text-white flex items-center justify-center flex-shrink-0 hover:bg-bps-dark transition-colors disabled:opacity-50">
                             <template x-if="!sending">
                                 <svg class="w-5 h-5 rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -514,10 +517,11 @@
                             </template>
                         </button>
                     </div>
+                    <p class="inbox-privacy-note">Balasan dikirim ke WhatsApp pemohon. Periksa isi dan penerima sebelum mengirim.</p>
 
                 </div>
             </template>
-        </div>
+        </section>
     </div>
 
 </div>
@@ -543,6 +547,7 @@ function chatDoc() {
 
         // State thread
         activeContact: null,
+        mobileThreadOpen: false,
         activeInfo: {},
         thread: [],
         threadLoading: false,
@@ -976,7 +981,12 @@ function chatDoc() {
         },
 
         // ── Buka Thread ───────────────────────────────────────────────
+        backToContacts() {
+            this.mobileThreadOpen = false;
+            this.$nextTick(() => document.querySelector('.contact-row.is-active')?.focus());
+        },
         async openContact(item) {
+            this.mobileThreadOpen = true;
             this.activeContact   = item.contact_number;
             this.activeInfo      = item;
             this.thread          = [];

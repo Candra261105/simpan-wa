@@ -6,7 +6,7 @@
 @endpush
 
 @section('content')
-<div x-data="analisisPage()" x-init="init()">
+<div x-data="analisisPage()">
 
     {{-- Filter Period --}}
     <div class="card p-4 mb-5">
@@ -19,7 +19,7 @@
             <div class="min-w-[200px]">
                 <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Filter Wilayah</label>
                 <select x-model="wilayah" @change="onPeriodChange()" class="select select-sm w-full">
-                    <option value="">🌍 Semua Wilayah</option>
+                    <option value="">Semua Wilayah</option>
                     @foreach(\App\Support\WilayahCatalog::all() as $w)
                         <option value="{{ $w }}">{{ $w }}</option>
                     @endforeach
@@ -31,21 +31,21 @@
 
     {{-- Tab Bar --}}
     <div class="analisis-tabs flex items-center justify-between border-b border-slate-200 mb-5">
-        <div class="flex">
+        <div class="analysis-tab-list" role="group" aria-label="Bagian analisis">
             <button @click="activeTab = 'sentimen'; loadSentimen()"
                     :class="activeTab === 'sentimen' ? 'active' : ''"
-                    class="analisis-tab">📊 Sentimen</button>
+                    :aria-pressed="(activeTab === 'sentimen').toString()" class="analisis-tab">Sentimen</button>
             <button @click="switchTab('berulang')"
                     :class="activeTab === 'berulang' ? 'active' : ''"
-                    class="analisis-tab">🔁 Pertanyaan Berulang</button>
+                    :aria-pressed="(activeTab === 'berulang').toString()" class="analisis-tab">Pertanyaan Berulang</button>
             <button @click="switchTab('faq')"
                     :class="activeTab === 'faq' ? 'active' : ''"
-                    class="analisis-tab">🏷️ Cluster FAQ AI</button>
+                    :aria-pressed="(activeTab === 'faq').toString()" class="analisis-tab">Kelompok FAQ</button>
         </div>
         
         <div class="flex items-center gap-2 pb-2 pr-2">
             <div class="relative" x-data="{ open: false }">
-                <button @click="open = !open" class="btn btn-bps-600 btn-sm text-white flex items-center gap-2">
+                <button @click="open = !open" class="btn btn-primary btn-sm flex items-center gap-2">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                     </svg>
@@ -59,15 +59,15 @@
                     <div class="space-y-3">
                         <label class="flex items-center gap-3 cursor-pointer group">
                             <input type="checkbox" value="sentiment" x-model="pdfSections" class="checkbox checkbox-sm checkbox-primary">
-                            <span class="text-sm text-slate-600 group-hover:text-bps-600">📊 Analisis Sentimen</span>
+                            <span class="text-sm text-slate-600 group-hover:text-bps-600">Analisis Sentimen</span>
                         </label>
                         <label class="flex items-center gap-3 cursor-pointer group">
                             <input type="checkbox" value="faq" x-model="pdfSections" class="checkbox checkbox-sm checkbox-primary">
-                            <span class="text-sm text-slate-600 group-hover:text-bps-600">🔁 Pertanyaan Berulang</span>
+                            <span class="text-sm text-slate-600 group-hover:text-bps-600">Pertanyaan Berulang</span>
                         </label>
                         <label class="flex items-center gap-3 cursor-pointer group">
                             <input type="checkbox" value="clusters" x-model="pdfSections" class="checkbox checkbox-sm checkbox-primary">
-                            <span class="text-sm text-slate-600 group-hover:text-bps-600">🤖 Cluster FAQ AI</span>
+                            <span class="text-sm text-slate-600 group-hover:text-bps-600">Kelompok FAQ</span>
                         </label>
                     </div>
                     <div class="mt-4 pt-3 border-t border-slate-100">
@@ -79,7 +79,7 @@
                     </div>
                 </div>
             </div>
-            <button @click="onPeriodChange()" class="btn btn-outline btn-sm">🔄 Refresh</button>
+            <button @click="onPeriodChange()" class="btn btn-outline btn-sm">Perbarui</button>
         </div>
     </div>
 

@@ -1,29 +1,30 @@
 {
-  "base_url": "http://127.0.0.1:18765",
-  "fixture": "SQLite sintetis terpisah",
-  "viewport": {
-    "width": 1600,
-    "height": 1100,
-    "device_scale_factor": 2
-  },
   "checks": [
-    "ringkasan tampil melalui API",
-    "catatan internal tampil melalui API",
-    "filter Perlu Petugas bekerja",
-    "daftar template aktif dan draf tampil",
-    "form variabel dan pilihan bernomor dapat diisi (tidak disimpan)",
-    "versi published, review dan draft tampil melalui API",
-    "halaman sesi WA tampil dalam keadaan tidak terhubung",
-    "peralihan tema gelap bekerja"
+    "login dan tampil/sembunyikan password",
+    "ringkasan dan catatan internal",
+    "filter Perlu Petugas",
+    "pencarian percakapan",
+    "form template dan variabel, tidak disimpan",
+    "filter status FAQ",
+    "tema gelap dan terang",
+    "inbox mobile: daftar, percakapan, kembali",
+    "navigasi mobile, inert, Escape dan pemulihan fokus"
   ],
   "page_errors": [],
   "http_errors": [],
-  "limitations": [
-    "tidak menguji kirim WhatsApp nyata",
-    "tidak memanggil provider AI",
-    "bukan uji migrasi SQLite penuh"
-  ],
   "date": "2026-12-26",
-  "source_commit": "daed1245ef7c64a7e347e7884295594acdf996df",
-  "ui_adjustment": "Elemen span pada label Simpan/Menyimpan formulir template."
+  "base_commit": "306c92f",
+  "design_version": "E — identitas BPS Babel, layanan PST, inbox kerja",
+  "fixture": "SQLite sintetis; fungsi tanggal kompatibilitas khusus fixture, tidak dipasang ke aplikasi.",
+  "viewport": {
+    "desktop": "1600x1100",
+    "mobile": "390x844",
+    "device_scale_factor": 2
+  },
+  "limitations": [
+    "tidak menguji WhatsApp nyata",
+    "tidak memanggil provider AI eksternal",
+    "bukan uji migrasi produksi MySQL",
+    "bukan audit aksesibilitas tersertifikasi"
+  ]
 }

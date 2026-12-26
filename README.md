@@ -20,12 +20,14 @@ Aplikasi web Laravel untuk pengelolaan percakapan WhatsApp Pelayanan Statistik T
 | Membaca dan menindaklanjuti pesan masyarakat | **Inbox WhatsApp** |
 | Menemukan percakapan yang perlu bantuan manusia | Filter **Perlu Petugas**, prioritas, dan sentimen |
 | Menyiapkan jawaban yang sering digunakan | **Template Balasan** |
-| Memeriksa jawaban sebelum dijadikan pengetahuan resmi | **Knowledge Base / FAQ** |
+| Memeriksa jawaban sebelum dijadikan pengetahuan resmi | **Basis Pengetahuan / FAQ** |
 | Memahami percakapan tanpa membaca ulang seluruh pesan | **Ringkasan Percakapan** |
 | Mencatat informasi untuk sesama petugas | **Catatan Internal** |
 | Memeriksa atau menautkan sesi WhatsApp wilayah | **WhatsApp** |
 
 Menu yang tersedia mengikuti peran pengguna. Gambar di bawah memakai **akun admin dokumentasi**, sehingga menampilkan lebih banyak menu daripada akun petugas biasa.
+
+**Tampilan ruang kerja PST:** identitas BPS Babel, warna biru yang tenang, navigasi **Pelayanan / Pemantauan / Administrasi**, serta inbox yang menyesuaikan desktop, tablet, dan ponsel. Lihat [arah desain dan cakupan perubahan](docs/DESAIN-ANTARMUKA.md).
 
 ### Daftar Isi
 
@@ -43,7 +45,7 @@ Menu yang tersedia mengikuti peran pengguna. Gambar di bawah memakai **akun admi
 1. **Masuk dengan akun terdaftar.** Hak akses dan wilayah menentukan data yang boleh dilihat.
 2. **Periksa koneksi WhatsApp.** Administrator menautkan nomor wilayah jika belum terhubung.
 3. **Buka Inbox WhatsApp.** Pilih kontak, baca percakapan, lalu gunakan filter bila antrean pesan banyak.
-4. **Tentukan penanganan.** Gunakan **Assign ke Saya**, ubah prioritas, atau **Eskalasi** bila perlu bantuan petugas.
+4. **Tentukan penanganan.** Gunakan **Tugaskan ke saya**, ubah prioritas, atau **Eskalasi** bila perlu bantuan petugas.
 5. **Siapkan balasan.** Ketik pesan atau pilih template, isi variabelnya, periksa isinya, lalu kirim saat WhatsApp terhubung.
 6. **Lengkapi dokumentasi.** Tambahkan catatan internal, baca ringkasan yang tersedia, atau unduh arsip percakapan.
 
@@ -51,7 +53,7 @@ Menu yang tersedia mengikuti peran pengguna. Gambar di bawah memakai **akun admi
 
 ## Galeri Hasil Uji Tampilan
 
-Berikut **8 tangkapan layar aplikasi yang benar-benar dijalankan melalui browser**, bukan gambar rancangan atau mockup. Pengambilan dilakukan pada **26 Desember 2026**, dengan data sintetis di lingkungan dokumentasi lokal yang terpisah.
+Berikut **13 tangkapan layar aplikasi yang benar-benar dijalankan melalui browser**, bukan gambar rancangan atau mockup. Pengambilan dilakukan pada **26 Desember 2026**, setelah pembaruan desain ruang kerja PST, dengan data sintetis di lingkungan dokumentasi lokal yang terpisah.
 
 - Nama **Pemohon Demo**, nomor kontak, percakapan, ringkasan, dan skor keyakinan adalah **contoh**, bukan data pelayanan nyata.
 - Tidak ada pesan yang dikirim ke WhatsApp dan tidak ada provider AI eksternal yang dipanggil untuk membuat gambar ini.
@@ -64,7 +66,7 @@ Berikut **8 tangkapan layar aplikasi yang benar-benar dijalankan melalui browser
 
 **Fungsi:** pintu masuk bagi admin, koordinator, dan petugas yang akunnya sudah terdaftar.
 
-- Isi **Username** dan **Kata Sandi**, lalu tekan **MASUK**.
+- Isi **Username** dan **Kata sandi**, lalu tekan **Masuk**.
 - Identitas SIMPAN WA dan BPS Bangka Belitung tetap ditampilkan.
 - Gambar diambil saat kolom masih kosong; tidak menampilkan kredensial.
 
@@ -80,7 +82,7 @@ Berikut **8 tangkapan layar aplikasi yang benar-benar dijalankan melalui browser
 | Panel daftar kontak | Menampilkan nama, cuplikan pesan masuk, waktu, dan badge penanganan |
 | Filter di atas daftar | Memilih tahun, bulan, sentimen, prioritas, **Perlu Petugas**, atau **Tugas Saya** |
 | Panel percakapan | Menampilkan pesan masuk dan keluar dari kontak yang dipilih |
-| Tombol di kanan atas | **Assign ke Saya**, prioritas, **Eskalasi**, **Ekspor**, dan **Unduh PDF** |
+| Tombol pada header percakapan | **Tugaskan ke saya**, prioritas, **Eskalasi**, **Ekspor**, dan **Unduh PDF** |
 | Area bagian bawah | Ringkasan, catatan internal, template, dan kolom balasan |
 
 Pada contoh, **Pemohon Demo B** memiliki badge **Negatif**, **Perlu Petugas**, dan prioritas **Tinggi**. Badge tersebut membantu menentukan mana yang perlu ditangani terlebih dahulu.
@@ -175,6 +177,25 @@ Tekan **Tema** di bagian atas untuk berpindah antara tampilan terang dan gelap. 
 | Exception JavaScript / respons HTTP lokal ≥ 400 pada pengambilan ulang galeri | **0 / 0** |
 
 Hasil ini adalah **uji tampilan dan alur browser terbatas**, bukan pengganti UAT, uji beban, pengujian AI eksternal, atau pengiriman WhatsApp nyata. Detail tersedia di [laporan browser](docs/screenshots/browser-checks.json).
+
+### 9. Tampilan Ponsel dan Tablet
+
+Pada layar kecil, daftar kontak dan isi percakapan ditampilkan **bergantian**, bukan dipaksakan berdampingan. Buka kontak, lalu gunakan **Daftar percakapan** untuk kembali. Navigasi dibuka melalui tombol menu dan dapat ditutup dengan tombol tutup, area di luar menu, atau tombol Escape pada keyboard.
+
+<p>
+  <a href="docs/screenshots/09-mobile-inbox.webp"><img src="docs/screenshots/09-mobile-inbox.webp" alt="Daftar percakapan pada ponsel" width="220"></a>
+  <a href="docs/screenshots/10-mobile-percakapan.webp"><img src="docs/screenshots/10-mobile-percakapan.webp" alt="Isi percakapan pada ponsel dengan tombol kembali" width="220"></a>
+  <a href="docs/screenshots/11-mobile-navigasi.webp"><img src="docs/screenshots/11-mobile-navigasi.webp" alt="Navigasi ponsel terbuka sebagai overlay" width="220"></a>
+</p>
+
+Halaman template dan FAQ juga menyesuaikan lebar layar:
+
+<p>
+  <a href="docs/screenshots/12-mobile-template.webp"><img src="docs/screenshots/12-mobile-template.webp" alt="Template balasan pada ponsel" width="220"></a>
+  <a href="docs/screenshots/13-mobile-faq.webp"><img src="docs/screenshots/13-mobile-faq.webp" alt="Basis pengetahuan dan FAQ pada ponsel" width="220"></a>
+</p>
+
+Uji tambahan mencakup **14 halaman × 2 ukuran layar**, inbox pada lebar **320, 390, 768, 1024, dan 1440 piksel**, navigasi keyboard, serta fokus dialog template. Hasil terakhir: **0 exception JavaScript, 0 respons HTTP lokal ≥ 400**, tanpa halaman melebar ke samping pada ukuran yang diuji. Tabel lebar tetap dapat digeser di dalam panelnya. [Laporan uji ruang kerja](docs/screenshots/service-desk-checks.json).
 
 ## Fitur Utama
 
@@ -280,6 +301,8 @@ Lalu jalankan:
 ```bash
 php artisan migrate
 php artisan db:seed
+npm ci --ignore-scripts
+npm run build
 php artisan serve
 ```
 
@@ -328,6 +351,8 @@ php artisan test
 ```
 
 CI GitHub Actions menjalankan PHP 8.4, instalasi Composer, cek route, migrasi, dan `php artisan test` pada setiap push.
+
+Pengujian antarmuka tambahan menggunakan Python Playwright tersedia di [`tests/Browser/service_desk.py`](tests/Browser/service_desk.py). Jalankan hanya terhadap fixture lokal sintetis; [prasyarat dan batas uji](docs/DESAIN-ANTARMUKA.md#pengujian).
 
 ## Keamanan dan Batasan
 

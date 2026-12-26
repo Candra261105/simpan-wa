@@ -229,9 +229,40 @@ class ChatWorkflowTest extends TestCase
     {
         $this->withoutVite();
         $this->actingAs($this->operator());
-        foreach (['/chat', '/knowledge', '/settings/templates', '/whatsapp'] as $path) {
-            $this->get($path)->assertOk();
+        foreach ([
+            '/dashboard', '/chat', '/knowledge', '/settings/templates', '/whatsapp',
+            '/laporan', '/tts', '/analisis', '/monitoring', '/monitoring/pengawasan',
+            '/data-explorer', '/bot-chat', '/ai-settings', '/users',
+        ] as $path) {
+            $this->get($path)->assertOk()
+                ->assertSee('Navigasi utama')
+                ->assertSee('Lewati navigasi');
         }
+    }
+
+    public function test_login_explains_staff_access_without_external_font_dependency(): void
+    {
+        $this->withoutVite();
+        $this->get('/login')->assertOk()
+            ->assertSee('Masuk ke ruang kerja')
+            ->assertSee('Provinsi Kepulauan Bangka Belitung')
+            ->assertSee('autocomplete="current-password"', false)
+            ->assertDontSee('api.fontshare.com', false);
+    }
+
+    public function test_service_desk_keeps_accessible_inbox_and_role_scoped_navigation(): void
+    {
+        $this->withoutVite();
+        $user = $this->operator();
+        $user->forceFill(['role' => 'petugas'])->save();
+        $this->actingAs($user)->get('/chat')->assertOk()
+            ->assertSee('aria-label="Filter prioritas"', false)
+            ->assertSee('aria-label="Kirim balasan"', false)
+            ->assertSee('aria-current="page"', false)
+            ->assertSee('Daftar percakapan')
+            ->assertDontSee('href="'.route('users').'"', false)
+            ->assertDontSee('href="'.route('knowledge').'"', false);
+        $this->get('/knowledge')->assertForbidden();
     }
 
     public function test_media_requires_login_and_region_authorization(): void
