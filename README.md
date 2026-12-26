@@ -1,11 +1,180 @@
 # SIMPAN WA — Sistem Informasi Percakapan dan Ringkasan WhatsApp
 
+<p align="center">
+  <img src="public/logo.png" alt="Logo aplikasi SIMPAN WA — PST BPS Bangka Belitung" width="88">
+</p>
+
 [![CI](https://github.com/Candra261105/simpan-wa/actions/workflows/ci.yml/badge.svg)](https://github.com/Candra261105/simpan-wa/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 Aplikasi web Laravel untuk pengelolaan percakapan WhatsApp Pelayanan Statistik Terpadu (PST) BPS Provinsi Kepulauan Bangka Belitung. Aplikasi ini membantu admin, koordinator, dan petugas memantau chat masuk, membalas pesan, mengelola template balasan dan basis pengetahuan FAQ, serta menjalankan sidecar WhatsApp.
 
 > ⚠️ Aplikasi ini memproses data percakapan dan data petugas (PII). Gunakan hanya pada lingkungan yang aman, dengan HTTPS, secret kuat, dan pembatasan akses yang benar.
+
+## Mengenal SIMPAN WA
+
+**SIMPAN WA membantu petugas mengelola layanan WhatsApp dalam satu tempat.** Percakapan dapat dibaca kembali, dipilah menurut kebutuhan penanganan, dibalas dengan template, diberi catatan internal, dan diekspor sebagai dokumentasi.
+
+| Kebutuhan | Bagian aplikasi yang digunakan |
+|---|---|
+| Membaca dan menindaklanjuti pesan masyarakat | **Inbox WhatsApp** |
+| Menemukan percakapan yang perlu bantuan manusia | Filter **Perlu Petugas**, prioritas, dan sentimen |
+| Menyiapkan jawaban yang sering digunakan | **Template Balasan** |
+| Memeriksa jawaban sebelum dijadikan pengetahuan resmi | **Knowledge Base / FAQ** |
+| Memahami percakapan tanpa membaca ulang seluruh pesan | **Ringkasan Percakapan** |
+| Mencatat informasi untuk sesama petugas | **Catatan Internal** |
+| Memeriksa atau menautkan sesi WhatsApp wilayah | **WhatsApp** |
+
+Menu yang tersedia mengikuti peran pengguna. Gambar di bawah memakai **akun admin dokumentasi**, sehingga menampilkan lebih banyak menu daripada akun petugas biasa.
+
+### Daftar Isi
+
+- [Alur penggunaan singkat](#alur-penggunaan-singkat)
+- [Galeri hasil uji tampilan](#galeri-hasil-uji-tampilan)
+- [Fitur utama](#fitur-utama)
+- [Menjalankan secara lokal](#menjalankan-secara-lokal)
+- [Pengujian](#pengujian)
+- [Keamanan dan batasan](#keamanan-dan-batasan)
+- [Panduan operasional](#panduan-operasional)
+- [Kontributor](#kontributor)
+
+## Alur Penggunaan Singkat
+
+1. **Masuk dengan akun terdaftar.** Hak akses dan wilayah menentukan data yang boleh dilihat.
+2. **Periksa koneksi WhatsApp.** Administrator menautkan nomor wilayah jika belum terhubung.
+3. **Buka Inbox WhatsApp.** Pilih kontak, baca percakapan, lalu gunakan filter bila antrean pesan banyak.
+4. **Tentukan penanganan.** Gunakan **Assign ke Saya**, ubah prioritas, atau **Eskalasi** bila perlu bantuan petugas.
+5. **Siapkan balasan.** Ketik pesan atau pilih template, isi variabelnya, periksa isinya, lalu kirim saat WhatsApp terhubung.
+6. **Lengkapi dokumentasi.** Tambahkan catatan internal, baca ringkasan yang tersedia, atau unduh arsip percakapan.
+
+> **Bedakan tiga hal:** balasan dikirim kepada pemohon; catatan internal hanya untuk petugas; FAQ/template draf perlu diperiksa sebelum diterbitkan.
+
+## Galeri Hasil Uji Tampilan
+
+Berikut **8 tangkapan layar aplikasi yang benar-benar dijalankan melalui browser**, bukan gambar rancangan atau mockup. Pengambilan dilakukan pada **26 Desember 2026**, dengan data sintetis di lingkungan dokumentasi lokal yang terpisah.
+
+- Nama **Pemohon Demo**, nomor kontak, percakapan, ringkasan, dan skor keyakinan adalah **contoh**, bukan data pelayanan nyata.
+- Tidak ada pesan yang dikirim ke WhatsApp dan tidak ada provider AI eksternal yang dipanggil untuk membuat gambar ini.
+- Status **Tidak Terhubung** pada halaman WhatsApp sengaja dipertahankan. Indikator AI di navigasi **bukan bukti panggilan AI nyata berhasil**.
+- Klik gambar untuk membuka ukuran yang lebih besar. [Catatan pengambilan dan hasil pemeriksaan browser](docs/screenshots/README.md).
+
+### 1. Halaman Masuk
+
+[![Halaman masuk SIMPAN WA dengan kolom username dan kata sandi](docs/screenshots/01-login.webp)](docs/screenshots/01-login.webp)
+
+**Fungsi:** pintu masuk bagi admin, koordinator, dan petugas yang akunnya sudah terdaftar.
+
+- Isi **Username** dan **Kata Sandi**, lalu tekan **MASUK**.
+- Identitas SIMPAN WA dan BPS Bangka Belitung tetap ditampilkan.
+- Gambar diambil saat kolom masih kosong; tidak menampilkan kredensial.
+
+### 2. Inbox WhatsApp dan Percakapan
+
+[![Inbox WhatsApp dengan daftar empat pemohon contoh, filter, dan isi percakapan](docs/screenshots/02-inbox.webp)](docs/screenshots/02-inbox.webp)
+
+**Cara membaca tampilan:**
+
+| Bagian | Keterangan |
+|---|---|
+| Navigasi paling kiri | Berpindah ke inbox, knowledge base, laporan, WhatsApp, atau pengaturan |
+| Panel daftar kontak | Menampilkan nama, cuplikan pesan masuk, waktu, dan badge penanganan |
+| Filter di atas daftar | Memilih tahun, bulan, sentimen, prioritas, **Perlu Petugas**, atau **Tugas Saya** |
+| Panel percakapan | Menampilkan pesan masuk dan keluar dari kontak yang dipilih |
+| Tombol di kanan atas | **Assign ke Saya**, prioritas, **Eskalasi**, **Ekspor**, dan **Unduh PDF** |
+| Area bagian bawah | Ringkasan, catatan internal, template, dan kolom balasan |
+
+Pada contoh, **Pemohon Demo B** memiliki badge **Negatif**, **Perlu Petugas**, dan prioritas **Tinggi**. Badge tersebut membantu menentukan mana yang perlu ditangani terlebih dahulu.
+
+Angka pesan pada daftar kontak merangkum pesan masuk yang sesuai filter. Panel kanan menampilkan percakapan masuk **dan** keluar, sehingga jumlah gelembung pesannya dapat berbeda.
+
+### 3. Ringkasan dan Catatan Internal
+
+[![Panel ringkasan percakapan dan catatan internal petugas yang dibuka dari inbox](docs/screenshots/03-ringkasan-catatan.webp)](docs/screenshots/03-ringkasan-catatan.webp)
+
+**Fungsi:** membantu petugas melanjutkan penanganan tanpa kehilangan konteks.
+
+- **Ringkasan Percakapan** menampilkan inti kebutuhan pemohon, tanggapan, dan keadaan percakapan.
+- **Catatan Internal** menyimpan informasi kerja untuk petugas; **tidak dikirim kepada pemohon**.
+- Catatan menampilkan nama pembuat dan waktu pencatatan.
+
+Teks ringkasan pada gambar merupakan isi contoh yang dimasukkan ke fixture pengujian, **bukan hasil panggilan AI saat pengambilan layar**.
+
+### 4. Daftar Template Balasan
+
+[![Daftar template balasan berisi sapaan, panduan publikasi, pilihan layanan, dan draf FAQ](docs/screenshots/04-template.webp)](docs/screenshots/04-template.webp)
+
+**Fungsi:** menyimpan jawaban berulang agar petugas tidak mengetik dari awal.
+
+- Cari berdasarkan judul/isi, atau pilih **Kategori**.
+- Setiap kartu berisi judul, isi jawaban, kategori, dan kata kunci.
+- Ikon sunting/hapus digunakan untuk mengelola template.
+- Tombol **Review & Terbitkan** menandai template yang masih perlu diperiksa sebelum diaktifkan.
+
+Contoh **Sapaan Awal** memakai variabel `{{nama}}`. Nilainya dapat diisi ketika template digunakan.
+
+### 5. Membuat Template dengan Variabel dan Pilihan
+
+[![Formulir template dengan variabel nama dan wilayah serta tiga pilihan bernomor](docs/screenshots/05-form-template.webp)](docs/screenshots/05-form-template.webp)
+
+**Langkah pengisian:**
+
+1. Tekan **Tambah Template**.
+2. Isi judul, kategori, dan kata kunci yang mudah dikenali.
+3. Tulis konten. Gunakan variabel seperti `{{nama}}` atau `{{wilayah}}` bila diperlukan.
+4. Pilih **Teks biasa**, **Pilihan bernomor (tombol)**, atau **Balasan cepat**.
+5. Untuk pilihan bernomor, isi maksimal tiga pilihan, satu per baris; periksa lalu **Simpan**.
+
+**Penting:** pilihan ditampilkan sebagai **teks bernomor**, bukan tombol interaktif native WhatsApp Business API. Gambar memperlihatkan formulir contoh yang diisi saat uji browser, belum dikirim ke WhatsApp.
+
+### 6. Knowledge Base dan Review FAQ
+
+[![Halaman review FAQ dengan contoh status diterbitkan, review, dan draf](docs/screenshots/06-review-faq.webp)](docs/screenshots/06-review-faq.webp)
+
+**Fungsi:** menjaga agar jawaban yang dijadikan basis pengetahuan melewati pemeriksaan.
+
+```text
+Draf → Ajukan Review → Setujui & Terbitkan → Arsipkan bila tidak berlaku lagi
+```
+
+- **Draf:** isi masih dapat disunting.
+- **Review:** jawaban sedang menunggu pemeriksaan.
+- **Diterbitkan:** versi telah disetujui dan disinkronkan ke knowledge base.
+- **Diarsipkan:** versi tidak lagi digunakan sebagai jawaban aktif.
+
+Periksa isi jawaban dan hapus data pribadi sebelum publikasi. Nilai keyakinan pada gambar adalah **data contoh**, bukan angka akurasi hasil penelitian. Untuk balasan bot otomatis, item juga harus aktif, terverifikasi, dan memenuhi ambang keyakinan yang dikonfigurasi.
+
+### 7. Status Koneksi WhatsApp Wilayah
+
+[![Halaman sesi WhatsApp wilayah dalam kondisi tidak terhubung beserta petunjuk penautan](docs/screenshots/07-status-whatsapp.webp)](docs/screenshots/07-status-whatsapp.webp)
+
+**Fungsi:** memeriksa sesi WhatsApp bersama untuk suatu wilayah.
+
+- **Hubungkan WhatsApp Wilayah** memulai proses penautan ketika sidecar tersedia.
+- Petunjuk penautan ditampilkan langsung di halaman.
+- **Reset Session** dipakai administrator bila data sesi bermasalah; bukan langkah rutin setiap masuk aplikasi.
+
+Dalam uji dokumentasi, sidecar **sengaja tidak dijalankan**. Karena itu gambar menampilkan **Tidak Terhubung** dan pemberitahuan koneksi gagal. Ini **bukan** tangkapan layar scan QR atau bukti pengiriman WhatsApp nyata berhasil.
+
+### 8. Tema Gelap
+
+[![Inbox WhatsApp yang sama setelah tema gelap diaktifkan](docs/screenshots/08-tema-gelap.webp)](docs/screenshots/08-tema-gelap.webp)
+
+Tekan **Tema** di bagian atas untuk berpindah antara tampilan terang dan gelap. Fungsi inbox tetap sama; yang berubah adalah warna permukaan, teks, dan batas panel. Gambar ini diambil setelah tombol tema benar-benar digunakan di browser.
+
+### Apa Saja yang Diperiksa Saat Mengambil Gambar?
+
+| Pemeriksaan browser | Hasil |
+|---|---|
+| Masuk memakai akun fixture dan membuka percakapan | Berhasil |
+| Memuat ringkasan dan catatan melalui API aplikasi | Berhasil |
+| Memfilter percakapan **Perlu Petugas** | Berhasil |
+| Membuka template aktif/draf dan mengisi formulir contoh | Berhasil |
+| Memuat FAQ dengan status draf, review, dan diterbitkan | Berhasil |
+| Membuka halaman WhatsApp dalam kondisi offline yang disengaja | Berhasil |
+| Mengganti tema terang ke gelap | Berhasil |
+| Exception JavaScript / respons HTTP lokal ≥ 400 pada pengambilan ulang galeri | **0 / 0** |
+
+Hasil ini adalah **uji tampilan dan alur browser terbatas**, bukan pengganti UAT, uji beban, pengujian AI eksternal, atau pengiriman WhatsApp nyata. Detail tersedia di [laporan browser](docs/screenshots/browser-checks.json).
 
 ## Fitur Utama
 

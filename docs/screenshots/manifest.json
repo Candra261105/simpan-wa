@@ -1,0 +1,58 @@
+[
+  {
+    "file": "01-login.webp",
+    "width": 2400,
+    "height": 1770,
+    "bytes": 98822,
+    "sha256": "e699995ec19c11d0db21047590e0a4cbb39d33549587df560568512af78afa17"
+  },
+  {
+    "file": "02-inbox.webp",
+    "width": 2400,
+    "height": 1715,
+    "bytes": 148286,
+    "sha256": "fc7db65266dd491d588405b5d804533a7dc3922129b92c6d3335b2d8965f02cb"
+  },
+  {
+    "file": "03-ringkasan-catatan.webp",
+    "width": 2400,
+    "height": 1715,
+    "bytes": 175286,
+    "sha256": "f4e03d765eb3332979d114775374755f56e5d3f402f1bbfae737d151c7c116b5"
+  },
+  {
+    "file": "04-template.webp",
+    "width": 2400,
+    "height": 1650,
+    "bytes": 112722,
+    "sha256": "48f494ec17f14cd961626b9f1f6cc36a64c456948ee1a485a22e640a13943d4c"
+  },
+  {
+    "file": "05-form-template.webp",
+    "width": 2400,
+    "height": 1650,
+    "bytes": 127494,
+    "sha256": "4ba4e7d6f091b7bdca1a8504b6a6ae4fd6a29594e06a89bb4055476eb44eb40f"
+  },
+  {
+    "file": "06-review-faq.webp",
+    "width": 2400,
+    "height": 1650,
+    "bytes": 133032,
+    "sha256": "a9d007e8d08a4d33f490851425edd0285746505a77b37d31f3ade6cda1435a34"
+  },
+  {
+    "file": "07-status-whatsapp.webp",
+    "width": 2400,
+    "height": 2025,
+    "bytes": 180176,
+    "sha256": "ff98eb035ed5c29797a98c114c7cca8e46198b73f5abc4dc28b5430edba3abc7"
+  },
+  {
+    "file": "08-tema-gelap.webp",
+    "width": 2400,
+    "height": 1715,
+    "bytes": 142936,
+    "sha256": "d211c4f34f3efc2fc6a7424858e763a313afa7c4d4d0de8355b2b81b1e7ce253"
+  }
+]

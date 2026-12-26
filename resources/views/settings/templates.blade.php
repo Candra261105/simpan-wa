@@ -145,8 +145,8 @@
                 <div class="p-5 border-t border-slate-100 flex justify-end gap-2" style="background-color: white !important;">
                     <button @click="showForm = false" class="btn btn-outline btn-sm">Batal</button>
                     <button @click="save()" :disabled="saving" class="btn btn-primary btn-sm">
-                        <template x-if="!saving">Simpan</template>
-                        <template x-if="saving">Menyimpan...</template>
+                        <template x-if="!saving"><span>Simpan</span></template>
+                        <template x-if="saving"><span>Menyimpan...</span></template>
                     </button>
                 </div>
             </div>
